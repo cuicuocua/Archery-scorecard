@@ -48,11 +48,3 @@ The `--test-force-exit` in the test script is load-bearing, not decoration: jsdo
 `test/preset-scoring-sweep.test.js` is a third kind: it generates its assertions from `ROUND_TYPES` itself, binding every preset to the scoring functions it drives. It exists because two scoring bugs shipped past a green suite that tested `scoreFromRadiusUnits` only against hand-written ring classes and `ROUND_TYPES` only as data, never the two together. Add a round and the sweep covers it automatically; if it fails, the round and its face disagree.
 
 The rendered tests exist because the component layer shipped three silent failures in one day that the pure-logic suite could not see — a submit reporting success after a failed RPC, a re-entry screen wiping every set confirmed into it, and a sign-in blaming the password for a dead network. When adding a UI test, check it fails against the unfixed code before trusting it.
-
-## Knowledge graph
-
-This project's graph lives in `archery-scorecard/graphify-out/` (gitignored) — that's what `graphify update .` writes when run from here. There's also a workspace-wide graph at `/Users/teo/Claude/graphify-out/`, but it is a **separate, older** artifact covering every sibling project; `graphify update .` never refreshes it. Don't confuse the two.
-
-`graphify query "<question>"` (also `graphify path "<A>" "<B>"` and `graphify explain "<concept>"`) answers cross-file questions about the codebase. It knows only what its last `graphify update .` saw, so refresh it before trusting an answer if the tree has moved since. A stale graph answers confidently and wrongly: it simply won't contain a function added since it was built, and reports "No matching nodes found" as though the symbol didn't exist.
-
-One trap worth knowing: for a "how does X work" question the graph often ranks `docs/superpowers/` plan and spec nodes above the code. Those describe what was *intended* when they were written, and every one has since shipped and moved on. The plans say so in a banner at the top; the specs carry no marking, so treat them the same way. Prefer nodes whose `src` is `ArcheryScorecard.jsx`.
