@@ -1,3 +1,7 @@
+---
+summary: "README of the Arcieri Senesi Scorecard app (single-file React, Supabase, PWA on GitHub Pages): architecture and build, round definitions, data model, export, pointer to the changelog. Read before touching the app's code."
+---
+
 # Arcieri Senesi — Scorecard
 
 `ArcheryScorecard.jsx` is a single-file React component (React + recharts +

@@ -1,3 +1,7 @@
+---
+summary: "Version history of the Arcieri Senesi Scorecard app (v1.1 to v1.29, oldest first): what changed and why, including the tournament manager, sharing and statistics. Read to understand why a feature works as it does, or before changing it."
+---
+
 # Changelog — Arcieri Senesi Scorecard
 
 What changed in each version, and why. Split out of `README.md`, which had
