@@ -1,3 +1,4 @@
+const NOTES = "code-notes/test/personal-scorecard.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
@@ -16,8 +17,6 @@ describe('scoreFromRadiusUnits / ringGeometry — ring classes', () => {
     assert.deepEqual(m.scoreFromRadiusUnits(95, 'full'), { score: 1, isX: false });
   });
 
-  // Regression coverage for the outdoor 80cm-face fix (Targa 50m/40m/30m):
-  // a margin-cut face, same physical size, rings 1-4 just left unprinted.
   it('outdoor6 (80cm face) only scores rings 5-10 — a tap in the 1-4 band is a miss', () => {
     assert.equal(m.ringGeometry('outdoor6').minRing, 5);
     assert.deepEqual(m.scoreFromRadiusUnits(65, 'outdoor6'), { score: 0, isX: false }, 'would be ring 4 on a full face');
@@ -25,8 +24,6 @@ describe('scoreFromRadiusUnits / ringGeometry — ring classes', () => {
     assert.deepEqual(m.scoreFromRadiusUnits(55, 'outdoor6'), { score: 5, isX: false }, 'ring 5 itself still scores normally');
   });
 
-  // indoor6C (indoor single-spot compound): margin-cut like outdoor6, but
-  // cuts at ring 6 (not 5) and has compound's halved 10-ring.
   it('indoor6C only scores rings 6-10, with a smaller 10-ring than recurve', () => {
     const geo = m.ringGeometry('indoor6C');
     assert.equal(geo.minRing, 6);
@@ -35,9 +32,6 @@ describe('scoreFromRadiusUnits / ringGeometry — ring classes', () => {
     assert.equal(geo.xOuter, 2.5, 'half the recurve X-ring radius');
   });
 
-  // spot6R/spot6C (WA/Vegas triple spots): an isolated smaller spot, not a
-  // margin-cut face — ring 6 fills the spot edge to edge (rescaled), no
-  // blank margin beyond it at all.
   it('spot6R fills the whole isolated spot with rings 6-10, rescaled to the spot\'s own radius', () => {
     const geo = m.ringGeometry('spot6R');
     assert.equal(geo.minRing, 6);
@@ -133,9 +127,6 @@ describe('createSession / sessionAddArrow / sessionUndoLastArrow', () => {
 });
 
 describe('sameRound / findPersonalBest / paceVsPB', () => {
-  // One arrow per end, three ends — the fixtures below record one arrow per
-  // end. arrowsPerEnd/ends are load-bearing for findPersonalBest, which only
-  // ranks entries of the same total length against each other.
   const roundShape = { distanceM: 18, faceCm: 40, arrowsPerEnd: 1, ends: 3 };
 
   function completedEntry(id, totals, round = roundShape) {
@@ -154,15 +145,12 @@ describe('sameRound / findPersonalBest / paceVsPB', () => {
     const entries = [
       completedEntry('s1', [9, 9, 9]),
       completedEntry('s2', [10, 10, 10]),
-      { ...completedEntry('s3', [10, 10, 10]), status: 'in_progress' }, // not completed, excluded
+      { ...completedEntry('s3', [10, 10, 10]), status: 'in_progress' },
     ];
     const pb = m.findPersonalBest(entries, { round: roundShape, bowType: null, sessionType: 'allenamento' }, null);
     assert.equal(pb.sessionId, 's2');
   });
 
-  // sameRound deliberately ignores length so all your 18m work groups
-  // together, but a personal best has to be like-for-like: a longer round
-  // scores higher for arithmetic reasons, not for shooting better.
   it('findPersonalBest ignores a longer round at the same distance and face', () => {
     const longRound = { ...roundShape, ends: 6 };
     const entries = [
@@ -180,9 +168,8 @@ describe('sameRound / findPersonalBest / paceVsPB', () => {
   });
 
   it('paceVsPB is the running score difference at the same arrow count', () => {
-    const pbEntry = completedEntry('pb', [10, 10, 10]); // cumulative: 10, 20, 30
+    const pbEntry = completedEntry('pb', [10, 10, 10]);
     const stage = { round: roundShape, ends: [{ index: 0, arrows: [{ score: 8, isX: false }, { score: 8, isX: false }] }] };
-    // shot 2 arrows so far, cumulative 16; PB at 2 arrows was 20
     assert.equal(m.paceVsPB(stage, pbEntry), -4);
   });
 

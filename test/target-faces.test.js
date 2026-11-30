@@ -1,6 +1,4 @@
-// Covers the indoor target-face variants (v1.20), the multi-spot zoom
-// (v1.21) and the per-spot aim analysis — all of which shipped without
-// automated coverage while the feature was being iterated on.
+const NOTES = "code-notes/test/target-faces.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
@@ -12,11 +10,6 @@ const round = (over = {}) => ({
   spotLayout: 'single', ringClass: 'full', ...over,
 });
 
-// Arrow x/y are normalized to the radius of the face they were shot at, so
-// the two helpers below differ only in what that radius is: a 40cm single
-// face has a 20cm radius, while one spot of a 40cm triple sheet is 20cm
-// across and so has a 10cm radius. Using the wrong one silently halves
-// every distance the assertions talk about.
 const SINGLE_R_CM = 20;
 const TRIPLE_SPOT_R_CM = 10;
 const at = (xCm, yCm, spot) => ({
@@ -86,10 +79,8 @@ describe('groupStatsBySpot — arrows are never pooled across spots', () => {
     assert.equal(per[0].stats.count, 3);
   });
 
-  // The whole point of the per-spot split: pooling hides opposing biases.
   it('per-spot centroids reveal a bias that the pooled centroid cancels out', () => {
     const r = round({ spotLayout: 'vertical3', ringClass: 'spot6R' });
-    // spot 0 groups high, spot 2 groups equally low, spot 1 dead centre.
     const arrows = [atSpot(0, -4, 0), atSpot(0, -4, 0), atSpot(0, 0, 1), atSpot(0, 0, 1), atSpot(0, 4, 2), atSpot(0, 4, 2)];
     const pooled = m.computeGroupStats(arrows, r);
     assert.ok(Math.abs(pooled.cyCm) < 0.01, 'pooled reads as perfectly centred');
@@ -102,7 +93,7 @@ describe('groupStatsBySpot — arrows are never pooled across spots', () => {
 
 describe('tenRingRadiusCm', () => {
   it('is a tenth of the face radius on a full 10-ring face', () => {
-    assert.equal(m.tenRingRadiusCm(round()), 2); // 40cm face -> 20cm radius -> 2cm
+    assert.equal(m.tenRingRadiusCm(round()), 2);
   });
 
   it('halves for a compound face', () => {
@@ -110,7 +101,6 @@ describe('tenRingRadiusCm', () => {
   });
 
   it('accounts for a triple spot being half-size paper, rescaled', () => {
-    // 20cm spot -> 10cm radius; spot6R's 10-ring is rescaled x2 -> 0.2 of it
     assert.equal(m.tenRingRadiusCm(round({ spotLayout: 'vertical3', ringClass: 'spot6R' })), 2);
     assert.equal(m.tenRingRadiusCm(round({ spotLayout: 'vertical3', ringClass: 'spot6C' })), 1);
   });
@@ -156,8 +146,6 @@ describe('describeGroupShape', () => {
     assert.equal(m.describeGroupShape(m.computeGroupStats(round9, round()), round()).axis, null);
   });
 
-  // Regression: a group tight enough to read as one hole was being labelled
-  // with whichever axis won by a rounding error.
   it('names no axis for a group too tight for direction to mean anything', () => {
     const oneHole = [at(3, 0.001), at(3, -0.001), at(3.0005, 0), at(2.9995, 0)];
     assert.equal(m.describeGroupShape(m.computeGroupStats(oneHole, round()), round()).axis, null);
@@ -200,8 +188,6 @@ describe('spotsDifferSignificantly / widestSpotGap', () => {
 });
 
 describe('assessSightAdjustment — graded, not a bare offset', () => {
-  // Two full rings of 8 evenly-spaced arrows: both halves of the session
-  // have the same centroid, so the group is stable by construction.
   function ring(radiusCm, offsetCm, turns = 2) {
     const out = [];
     for (let t = 0; t < turns; t++) {
@@ -231,7 +217,6 @@ describe('assessSightAdjustment — graded, not a bare offset', () => {
   });
 
   it('defers to consistency when the offset is smaller than the spread', () => {
-    // offset 0.7R clears 2 standard errors but stays inside the group radius
     const a = m.assessSightAdjustment(ring(4, 2.8), round());
     assert.equal(a.verdict, 'spread');
   });
@@ -319,9 +304,6 @@ describe('preset naming for the indoor variants', () => {
     assert.equal(m.roundShapeLabel(shape()), 'Indoor 18m');
   });
 
-  // Regression: Vegas shares distance/face/layout/ring class with the
-  // 20-end triangular triple and differs only in length, which sameRound
-  // ignores — so it was being displayed under the other round's name.
   it('Vegas keeps its own name despite matching the triangular triple on shape', () => {
     const vegas = shape({ spotLayout: 'triangular3', ringClass: 'spot6R', arrowsPerEnd: 3, ends: 10 });
     assert.equal(m.roundShapeLabel(vegas), 'Vegas 3 punti');

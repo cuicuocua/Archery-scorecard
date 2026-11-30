@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
-const individual = m.matchFormatDef('individual'); // 3 arrows/unit, 5 units, first to 6 SP
+const individual = m.matchFormatDef('individual');
 
 function baseMatch() {
   return m.fillMatchSlot(m.fillMatchSlot(m.emptyMatch(), 'slotA', { id: 'a', name: 'Alice' }), 'slotB', { id: 'b', name: 'Bob' });
@@ -49,11 +49,10 @@ describe('recordUnit', () => {
   it('recomputes cumulative points from the full unit list, not incrementally — correcting an earlier unit re-derives everything', () => {
     let match = baseMatch();
     match = m.recordUnit(match, individual, 0, 'A', [10, 10, 10]);
-    match = m.recordUnit(match, individual, 0, 'B', [1, 1, 1]); // 2-0
+    match = m.recordUnit(match, individual, 0, 'B', [1, 1, 1]);
     match = m.recordUnit(match, individual, 1, 'A', [10, 10, 10]);
-    match = m.recordUnit(match, individual, 1, 'B', [1, 1, 1]); // 2-0 again, cumSpA=4
+    match = m.recordUnit(match, individual, 1, 'B', [1, 1, 1]);
     assert.equal(match.cumSpA, 4);
-    // Now go back and correct unit 0 to a loss for A instead
     match = m.recordUnit(match, individual, 0, 'A', [1, 1, 1]);
     match = m.recordUnit(match, individual, 0, 'B', [10, 10, 10]);
     assert.equal(match.cumSpA, 2, 'only unit 1s 2 points should remain for A');

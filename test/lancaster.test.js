@@ -59,7 +59,6 @@ describe('Lancaster wildcard play-in', () => {
     assert.equal(nextFinalStage.playIn.slotB.seed, 4);
     assert.equal(nextFinalStage.match1.slotA, null);
     assert.equal(nextFinalStage.match1.status, 'waiting');
-    // untouched
     assert.equal(nextFinalStage.match1.slotB.seed, 3);
     assert.equal(nextFinalStage.match2.slotA.seed, 2);
   });

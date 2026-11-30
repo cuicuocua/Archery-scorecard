@@ -9,113 +9,36 @@ import {
   Swords, Trophy, Users, UserPlus, Shuffle, RefreshCw, Unlock, Pencil, Share2, Mail,
 } from 'lucide-react';
 import { createClient } from '@supabase/supabase-js';
+export const NOTES = "code-notes/ArcheryScorecard.jsx.md";
 
-/*
- * Arcieri Senesi — Scorecard v1
- *
- * FITARCO / World Archery assumptions (round definitions live in
- * ROUND_TYPES below and are meant to be edited freely — nothing about
- * them is hardcoded elsewhere; "Personalizzata" also lets you pick any
- * distance/face/arrows/ends combination on the fly, for anything not
- * listed as a preset):
- *  - Indoor 18m: 40cm face, 3 frecce/volée, 20 volée (60 frecce) — standard.
- *  - Indoor 25m: 60cm face, 3 frecce/volée, 20 volée — mirrors the 18m
- *    structure for the Italian indoor 25+18 combined round; verify locally.
- *  - Targa 90/70/60m: 122cm face, 6 frecce/volée, 12 volée (72 frecce) —
- *    90/70m are WA1440 long distances (70m is also the current WA ranking
- *    round distance); 60m covers some categories (para, juniors).
- *  - Targa 50/40/30m: 80cm face, 6 frecce/volée, 12 volée — the WA1440
- *    short distances, and the standard compound/barebow distances.
- *  - Scoring: 10 zones, X is the inner half of the 10 ring, counted
- *    separately but worth 10. Ring colours centre-out: gold, gold, red,
- *    red, blue, blue, black, black, white, white (as specified). Compound's
- *    WA rule of only scoring the inner 5-10 ("compound face") is NOT
- *    modelled — all bow types score the full 10-zone face here.
- *  - Tapping the target face scores the arrow as a POINT at the tap
- *    position (see scoreFromRadiusUnits). Real scoring gives a line-cutting
- *    arrow the higher ring, so a tapped arrow sitting on a boundary can
- *    score one lower than the same arrow would on paper. Enter the called
- *    score on the keypad when it matters; the face is for group shape.
- */
 
-// Every round definition is a list of "stages" — most rounds are a single
-// stage (one distance/face/arrows/ends), but multi-distance rounds (WA1440,
-// WA Combined, ...) are a sequence of stages shot back to back within one
-// session. A session mirrors this: session.stages[] instead of one flat
-// round. Personal-best/pace comparisons and analysis are scoped per STAGE
-// SHAPE (distance+face+arrows+ends), not per session — so a WA1440's 70m
-// stage is compared against every other 70m stage ever shot, whether it
-// came from a standalone Targa 70m session or from inside another
-// multi-stage round. See stageEntries() below.
-// A round carries `bows` only where the RULES assign its face to a
-// division independently of the archer's age class. Two cases qualify, and
-// both come straight out of FITARCO's Regolamento Tecnico di Tiro Libro 2
-// (in vigore dal 1 settembre 2022, agg. 26 luglio 2023):
-//
-//   Indoors, art. 7.2.2.3's scoring table gives the 10-ring two diameters:
-//   "10 Compound" is 3cm on the 60cm face and 2cm on the 40cm face, "10
-//   Arco Olimpico" is 6cm and 4cm. Half, exactly — which is what
-//   COMPOUND_TEN_SCALE models. There is no third row, so Arco Nudo scores
-//   on the Olimpico ten, and art. 4.5.2.1 puts 18m on "bersagli singoli o
-//   tripli da 40 cm, per tutte le classi" — all classes, so barebow may
-//   shoot the triples. Hence RECURVE_BOWS covers ricurvo AND nudo.
-//   (World Archery's own site describes barebow on a single-spot face;
-//   that is WA's indoor event format, not FITARCO's domestic rule, and
-//   this app's "gara" is explicitly FITARCO.)
-//
-//   Outdoors, only 50m on the 122cm face qualifies: art. 4.5.1.7's "50
-//   metri Round Arco Nudo" is the one outdoor distance+face pairing the
-//   rules give to a single division outright.
-//
-// Everything else outdoors stays untagged on purpose. The named rounds do
-// belong to divisions — 70m and 60m read "(Arco Ricurvo-Olimpico)", 50m on
-// 80cm is the "50 metri Compound Round" — but the distance moves with the
-// AGE CLASS: art. 4.5.1.4 gives 60m to Allievi and Master, 4.5.1.4 bis
-// gives Ragazzi 40m, 4.5.1.4 ter gives Giovanissimi 25m, and 50m/80cm is a
-// 1440 distance for recurve too. This app records no age class, so a
-// division-only tag would be wrong more often than right.
 const RECURVE_BOWS = ['ricurvo', 'nudo'];
 
-// Indoor face variants beyond the plain single full-face: WA/FITARCO's
-// triple vertical/triangular (recurve and compound — compound's 10-ring is
-// half the diameter, see COMPOUND_TEN_SCALE) and the Vegas 3-Spot round.
-// Every triple round is still 3 arrows/end (one per spot) — that's a real
-// rule, not a stylistic choice, so it's baked into each entry below rather
-// than left pickable. Vegas is only ever shot at 18m/40cm and is a shorter
-// round (30 arrows, not 60), so it isn't just "indoor18 with a different
-// spotLayout" — it gets its own entry with its own end count.
 function indoorTripleVariants(distanceM, faceCm) {
   return [
-    { id: `indoor${distanceM}TripleVerticaleR`, label: `Indoor ${distanceM}m — tripla verticale`, category: `Indoor ${distanceM}m`, editable: false, bows: RECURVE_BOWS,
+    { id: `indoor${distanceM}TripleVerticaleR`, label: `Indoor ${distanceM}m — tripla verticale`, category: `Indoor ${distanceM}m`, editable: false, bows: RECURVE_BOWS, source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
       stages: [{ distanceM, faceCm, arrowsPerEnd: 3, ends: 20, spotLayout: 'vertical3', ringClass: 'spot6R' }] },
-    { id: `indoor${distanceM}TripleTriangolareR`, label: `Indoor ${distanceM}m — tripla triangolare`, category: `Indoor ${distanceM}m`, editable: false, bows: RECURVE_BOWS,
+    { id: `indoor${distanceM}TripleTriangolareR`, label: `Indoor ${distanceM}m — tripla triangolare`, category: `Indoor ${distanceM}m`, editable: false, bows: RECURVE_BOWS, source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
       stages: [{ distanceM, faceCm, arrowsPerEnd: 3, ends: 20, spotLayout: 'triangular3', ringClass: 'spot6R' }] },
-    { id: `indoor${distanceM}TripleVerticaleC`, label: `Indoor ${distanceM}m — tripla verticale (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'],
+    { id: `indoor${distanceM}TripleVerticaleC`, label: `Indoor ${distanceM}m — tripla verticale (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'], source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
       stages: [{ distanceM, faceCm, arrowsPerEnd: 3, ends: 20, spotLayout: 'vertical3', ringClass: 'spot6C' }] },
-    { id: `indoor${distanceM}TripleTriangolareC`, label: `Indoor ${distanceM}m — tripla triangolare (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'],
+    { id: `indoor${distanceM}TripleTriangolareC`, label: `Indoor ${distanceM}m — tripla triangolare (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'], source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
       stages: [{ distanceM, faceCm, arrowsPerEnd: 3, ends: 20, spotLayout: 'triangular3', ringClass: 'spot6C' }] },
-    { id: `indoor${distanceM}SingoloC`, label: `Indoor ${distanceM}m — singolo (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'],
+    { id: `indoor${distanceM}SingoloC`, label: `Indoor ${distanceM}m — singolo (compound)`, category: `Indoor ${distanceM}m`, editable: false, bows: ['compound'], source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
       stages: [{ distanceM, faceCm, arrowsPerEnd: 3, ends: 20, spotLayout: 'single', ringClass: 'indoor6C' }] },
   ];
 }
 
 const ROUND_TYPES = [
-  // The plain full face is the recurve/barebow one: compound's equivalent
-  // at the same distance is "singolo (compound)", with the tighter 10.
-  { id: 'indoor18', label: 'Indoor 18m', category: 'Indoor 18m', editable: false, bows: RECURVE_BOWS,
+  { id: 'indoor18', label: 'Indoor 18m', category: 'Indoor 18m', editable: false, bows: RECURVE_BOWS, source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
     stages: [{ distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 20 }] },
   ...indoorTripleVariants(18, 40),
-  // Vegas is shot by both, on the same paper, scored differently: the
-  // Las Vegas Shoot's compound divisions use the inner 10 (outer 10 scores
-  // 9), which is the same World Archery indoor rule COMPOUND_TEN_SCALE
-  // already models for the triples above. Two entries, not one, because
-  // one face cannot have two 10-rings.
   { id: 'vegas3spot', label: 'Vegas 3 punti', category: 'Indoor 18m', editable: false, bows: RECURVE_BOWS,
     stages: [{ distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 10, spotLayout: 'triangular3', ringClass: 'spot6R' }] },
   { id: 'vegas3spotC', label: 'Vegas 3 punti (compound)', category: 'Indoor 18m', editable: false, bows: ['compound'],
     stages: [{ distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 10, spotLayout: 'triangular3', ringClass: 'spot6C' }] },
 
-  { id: 'indoor25', label: 'Indoor 25m', category: 'Indoor 25m', editable: false, bows: RECURVE_BOWS,
+  { id: 'indoor25', label: 'Indoor 25m', category: 'Indoor 25m', editable: false, bows: RECURVE_BOWS, source: 'FITARCO Libro 2 art. 7.2.2.3, art. 4.5.2.1',
     stages: [{ distanceM: 25, faceCm: 60, arrowsPerEnd: 3, ends: 20 }] },
   ...indoorTripleVariants(25, 60),
 
@@ -125,58 +48,27 @@ const ROUND_TYPES = [
     stages: [{ distanceM: 70, faceCm: 122, arrowsPerEnd: 6, ends: 12 }] },
   { id: 'targa60', label: 'Targa 60m', category: 'Targa 122cm', editable: false,
     stages: [{ distanceM: 60, faceCm: 122, arrowsPerEnd: 6, ends: 12 }] },
-  // FITARCO Libro 2 art. 4.5.1.7: "Il 50 metri Round Arco Nudo consiste in
-  // 72 frecce da tirare a 50 metri su bersagli da 122 cm di diametro."
-  // Barebow's own qualification round, and the only outdoor distance+face
-  // the rules hand to one division outright — everyone else shooting 50m
-  // is on the 80cm face.
-  { id: 'targa50Nudo', label: 'Targa 50m — arco nudo', category: 'Targa 122cm', editable: false, bows: ['nudo'],
+  { id: 'targa50Nudo', label: 'Targa 50m — arco nudo', category: 'Targa 122cm', editable: false, bows: ['nudo'], source: 'FITARCO Libro 2 art. 4.5.1.7',
     stages: [{ distanceM: 50, faceCm: 122, arrowsPerEnd: 6, ends: 12 }] },
 
-  // There are TWO 80cm faces, and until v1.27 this app only had the second
-  // one. FITARCO Libro 2 art. 7.2.2 lists "visuale da 80 cm, di 80 cm di
-  // diametro" AND "visuale da 80 cm/sei zone di punteggio (per disposizione
-  // multipla con zone di punteggio 5-10)". Art. 7.2.3 makes the plain one
-  // the default — "Per le distanze di 50, 40 e 30 metri, si userà il
-  // bersaglio da 80 cm" — and art. 7.2.2.1 says the six-zone one "possono
-  // essere usate" at those distances, i.e. may, not must. So the full face
-  // scores 1-10 like any other, and the cut one is its own set of rounds
-  // below.
-  { id: 'targa50', label: 'Targa 50m', category: 'Targa 80cm', editable: false,
+  { id: 'targa50', label: 'Targa 50m', category: 'Targa 80cm', editable: false, source: 'FITARCO Libro 2 art. 7.2.2, art. 7.2.3, art. 7.2.2.1',
     stages: [{ distanceM: 50, faceCm: 80, arrowsPerEnd: 6, ends: 12 }] },
-  { id: 'targa40', label: 'Targa 40m', category: 'Targa 80cm', editable: false,
+  { id: 'targa40', label: 'Targa 40m', category: 'Targa 80cm', editable: false, source: 'FITARCO Libro 2 art. 7.2.2, art. 7.2.3, art. 7.2.2.1',
     stages: [{ distanceM: 40, faceCm: 80, arrowsPerEnd: 6, ends: 12 }] },
-  { id: 'targa30', label: 'Targa 30m', category: 'Targa 80cm', editable: false,
+  { id: 'targa30', label: 'Targa 30m', category: 'Targa 80cm', editable: false, source: 'FITARCO Libro 2 art. 7.2.2, art. 7.2.3, art. 7.2.2.1',
     stages: [{ distanceM: 30, faceCm: 80, arrowsPerEnd: 6, ends: 12 }] },
 
-  // The six-zone face: same 80cm paper, rings 1-4 simply not printed (see
-  // ringGeometry's 'outdoor6' — margin-cut, not an isolated spot), so an
-  // arrow out there is a genuine miss. Used when the boss carries several
-  // faces at once, which art. 7.2.3 makes compulsory for compound at 30m
-  // ("è obbligatoria la sistemazione a quattro centri delle visuali da 80
-  // cm") and art. 7.2.3.4 uses for the Compound Match Round at 50m. Not
-  // scoped by bow: art. 7.2.3 also gives it to Ragazzi and Giovanissimi
-  // Arco Olimpico at their two shortest distances.
-  { id: 'targa50Multi', label: 'Targa 50m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false,
+  { id: 'targa50Multi', label: 'Targa 50m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false, source: 'FITARCO Libro 2 art. 7.2.3, art. 7.2.3.4',
     stages: [{ distanceM: 50, faceCm: 80, arrowsPerEnd: 6, ends: 12, ringClass: 'outdoor6' }] },
-  { id: 'targa40Multi', label: 'Targa 40m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false,
+  { id: 'targa40Multi', label: 'Targa 40m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false, source: 'FITARCO Libro 2 art. 7.2.3, art. 7.2.3.4',
     stages: [{ distanceM: 40, faceCm: 80, arrowsPerEnd: 6, ends: 12, ringClass: 'outdoor6' }] },
-  { id: 'targa30Multi', label: 'Targa 30m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false,
+  { id: 'targa30Multi', label: 'Targa 30m — 6 zone', category: 'Targa 80cm · 6 zone', editable: false, source: 'FITARCO Libro 2 art. 7.2.3, art. 7.2.3.4',
     stages: [{ distanceM: 30, faceCm: 80, arrowsPerEnd: 6, ends: 12, ringClass: 'outdoor6' }] },
 
-  // Fully custom: one or more stages, each with its own pickable
-  // distance/face/arrows/ends — for anything not covered above (para/youth
-  // classes, club rounds, field-style faces, WA1440 in whichever distance
-  // combination your category shoots, WA Combined, etc). Starts as a single
-  // stage; "+ Aggiungi tappa" in the picker appends more.
   { id: 'custom', label: 'Personalizzata', category: 'Personalizzata', editable: true,
     stages: [{ distanceM: 30, faceCm: 40, arrowsPerEnd: 3, ends: 10 }] },
 ];
 
-// Rounds grouped by category, in declaration order — drives the grouped
-// headings in the round picker without hardcoding group names twice. Takes
-// a list rather than reading ROUND_TYPES directly so the picker can group
-// the rounds that suit the chosen bow and the rest with the same code.
 function groupRounds(rounds) {
   const groups = [];
   rounds.forEach(r => {
@@ -189,14 +81,8 @@ function groupRounds(rounds) {
 
 const ROUND_GROUPS = groupRounds(ROUND_TYPES);
 
-// An untagged round suits every bow, and so does everything when the archer
-// declined to say which bow they're using — filtering on an unanswered
-// question would hide rounds for no reason.
 const roundSuitsBow = (r, bowId) => !bowId || !r.bows || r.bows.includes(bowId);
 
-// The picker never drops a round, it only demotes it: anything not meant
-// for this bow stays reachable behind a disclosure, because shooting a face
-// your bow doesn't compete on is a normal thing to do in training.
 function roundsForBow(bowId) {
   return {
     suited: groupRounds(ROUND_TYPES.filter(r => roundSuitsBow(r, bowId))),
@@ -213,14 +99,9 @@ const BOW_TYPES = [
 const SESSION_TYPES = [
   { id: 'allenamento', label: 'Allenamento', hint: 'Sessione di pratica personale' },
   { id: 'gara', label: 'Gara', hint: 'Competizione ufficiale FITARCO' },
-  // Unofficial, just-for-fun club competitions with made-up rules — the
-  // FITARCO/club term for "not a federal gara" is "gara sociale".
   { id: 'sociale', label: 'Gara sociale', hint: 'Competizione informale, regole libere' },
 ];
 
-// Conditions are logged after the round (you know the wind after you shot
-// in it, not before), and always by picking a choice — never free text —
-// so they stay analyzable across sessions.
 const WIND_LEVELS = [
   { id: 'calma', label: 'Calma' },
   { id: 'leggero', label: 'Leggero' },
@@ -241,9 +122,6 @@ const SUN_POSITIONS = [
   { id: 'controluce', label: 'Controluce' },
 ];
 
-// Indoors the sun is replaced by whatever the hall has. Halls differ wildly,
-// and a dim one, a patchy one, or one throwing glare onto the face is the
-// indoor equivalent of shooting into the sun.
 const LIGHT_LEVELS = [
   { id: 'buona', label: 'Buona' },
   { id: 'fioca', label: 'Fioca' },
@@ -265,11 +143,6 @@ const ENVIRONMENTS = [
   { id: 'indoor', label: 'Al chiuso' },
 ];
 
-// `env` marks a dimension — or a single tag — as belonging to one
-// environment only. Wind and sun don't exist in a hall; hall lighting
-// doesn't exist on a field. Asking anyway put four dead questions in front
-// of the archer after every indoor session, and four empty bars in the
-// analysis afterwards.
 const CONDITION_DIMENSIONS = [
   { id: 'wind', label: 'Vento', options: WIND_LEVELS, env: 'outdoor' },
   { id: 'sun', label: 'Sole', options: SUN_POSITIONS, env: 'outdoor' },
@@ -285,11 +158,6 @@ function emptyConditions() {
   return { environment: null, wind: null, timeOfDay: null, sun: null, light: null, tags: [] };
 }
 
-// Indoor rounds in ROUND_TYPES all carry a category starting "Indoor", but a
-// session only ever snapshots the stage shape, never the round it came from
-// — so sessions recorded before the environment existed, and custom rounds,
-// are read off the shape instead. WA indoor is 18m/40cm and 25m/60cm; every
-// outdoor target round is both longer and on a bigger face.
 const roundIsIndoor = (round) => round.distanceM <= 25 && round.faceCm <= 60;
 
 function environmentOf(conditions, rounds) {
@@ -301,31 +169,15 @@ function sessionEnvironment(session) {
   return environmentOf(session?.conditions, (session?.stages || []).map((st) => st.round));
 }
 
-// stageEntries() flattens a session into one entry per stage, carrying the
-// session's conditions along — so a multi-distance session's 18m stage is
-// judged on its own shape rather than the whole session's.
 function entryEnvironment(entry) {
   return environmentOf(entry?.conditions, entry?.round ? [entry.round] : []);
 }
 
-// Personal-best / pace comparisons and the deeper analysis charts are scoped
-// per round + arco + tipo — a gara score and an allenamento score aren't the
-// same achievement, and neither are a recurve group and a compound group.
 
-// How many completed sessions a round+arco+tipo combination needs before the
-// "Analisi avanzata" block appears at all.
 const MIN_SESSIONS_FOR_DEEP_ANALYSIS = 5;
 
-// ...and how many a SINGLE condition bucket needs before it gets a bar of
-// its own. These answer different questions and the first can't stand in for
-// the second: at the 5-session minimum, spread across four wind levels,
-// buckets of one are normal — and a one-session bar looks exactly as
-// authoritative as a ten-session one. Sub-threshold buckets are withheld
-// and counted, rather than charted with a caveat nobody reads.
 const MIN_SESSIONS_PER_CONDITION = 3;
 
-// How far back the per-session takeaway looks when working out "your usual
-// average". A rolling window rather than all history — see sessionInsight.
 const INSIGHT_BASELINE_SESSIONS = 10;
 
 const T = {
@@ -337,12 +189,6 @@ const T = {
   borderStrong: '#3C424C',
   text: '#F1EFE7',
   textDim: '#9BA0AA',
-  // Lightened from #6B707A (same cool-gray hue, scaled ~1.3x) — the
-  // original failed WCAG AA (3.64:1 on bg, 3.13:1 on surfaceAlt) despite
-  // being used for real text (category labels, "Annulla" links, nav
-  // labels), not just decorative borders/icons. This clears 4.5:1 against
-  // every surface tone in the app (bg 5.79:1, surface 4.98:1, surfaceAlt
-  // 4.55:1) while staying visually the faintest of the three text tiers.
   textFaint: '#8B929F',
   gold: '#E7B933',
   blue: '#3373B0',
@@ -350,9 +196,6 @@ const T = {
   ahead: '#5FBE7A',
   behind: '#E0A23C',
   onRed: '#FFFFFF',
-  // Near-black outline for arrow-hit dots on TargetFace — deliberately
-  // darker/more neutral than T.bg so it reads against any ring color
-  // (gold/red/blue/black/white) the dot might land on.
   markStroke: '#0C0B08',
 };
 
@@ -369,14 +212,6 @@ const GOLD_TEXT = SCORE_COLORS.gold.text;
 const CONDENSED = '"Oswald","Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif';
 const numeralStyle = { fontFamily: CONDENSED, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em' };
 
-// Shared by every chart tooltip in the app. The width cap and the wrapping
-// are load-bearing, not cosmetic: a recharts tooltip is absolutely
-// positioned and its default item style is `nowrap`, so a wordy label
-// ("1.51 mrad su 561 frecce") renders as one long unbreakable box. Recharts
-// only nudges that box away from the cursor — it never shrinks it — so on a
-// phone it runs past the chart, past the card, and past the viewport, and
-// the whole PAGE gains a horizontal scroll. Capping the width and letting
-// the text wrap keeps every tooltip inside its own card.
 const TOOLTIP_STYLE = {
   background: T.surface,
   border: `1px solid ${T.border}`,
@@ -418,11 +253,6 @@ const KEYPAD_LAYOUT = [
   { score: 0, isX: false, label: 'M' },
 ];
 
-// Undocumented keyboard mirror of the Keypad, for superuser mode — digits
-// 1-9 as-is, 0 for a plain 10, x for an X, m for a miss. Deliberately not
-// surfaced anywhere in the UI (see keyboardScoring prop on MatchScreen /
-// ThreeWayFinalScreen): it's a shortcut for whoever already knows it's
-// there, not a feature to advertise.
 const KEY_SCORE_MAP = {
   '1': { score: 1, isX: false }, '2': { score: 2, isX: false }, '3': { score: 3, isX: false },
   '4': { score: 4, isX: false }, '5': { score: 5, isX: false }, '6': { score: 6, isX: false },
@@ -431,7 +261,6 @@ const KEY_SCORE_MAP = {
 };
 function keyToScore(key) { return KEY_SCORE_MAP[key.toLowerCase()] || null; }
 
-// ---------- scoring / data helpers ----------
 
 function ringGroupForScore(score) {
   if (score >= 9) return 'gold';
@@ -444,32 +273,11 @@ function ringGroupForScore(score) {
 
 function scoreRank(a) { return a.isX ? 11 : a.score; }
 
-// ---------- ring geometry ----------
-//
-// `ringClass` describes which rings a face actually has printed and how big
-// its 10-ring is — independent of the face's physical size (`faceCm`) and
-// of how many spots it has (`spotLayout`). Two genuinely different real
-// shapes both reduce the ring count, and they're not the same construction:
-//   - a "margin-cut" face ('outdoor6'/'indoor6C') is physically full-size
-//     with its outer rings simply left unprinted — a tap out there is a
-//     miss, but the target paper itself is the same size as a full face.
-//     'outdoor6' is the SIX-ZONE 80cm face, which is a real but OPTIONAL
-//     face: the plain 80cm prints all ten rings and is what FITARCO Libro 2
-//     art. 7.2.3 puts at 50/40/30m by default. Don't apply it to an 80cm
-//     round just because it is 80cm — that was a v1.16 mistake that made
-//     every 1-4 at those distances score as a miss, fixed in v1.27.
-//   - an "isolated spot" face ('spot6R'/'spot6C') is a genuinely smaller
-//     piece of paper — the WA/Vegas triple's 20cm spot *is* the inner half
-//     (by radius) of a 40cm face, printed on its own with no blank margin
-//     beyond ring 6, hence the ×2 rescale below.
-// Compound's 10-ring is half the diameter of recurve's in every variant
-// that has one, since compound's precision demands a tighter center even
-// on an otherwise-identical face.
 const COMPOUND_TEN_SCALE = 0.5;
 
 function ringGeometry(ringClass) {
   if (ringClass === 'spot6R' || ringClass === 'spot6C') {
-    const rescale = 2; // stretch the kept 10-50 unit band out to fill 0-100
+    const rescale = 2;
     const tenScale = ringClass === 'spot6C' ? COMPOUND_TEN_SCALE : 1;
     const specs = RING_SPECS.filter(s => s.score >= 6)
       .map(s => ({ ...s, outer: s.outer * rescale * (s.score === 10 ? tenScale : 1) }));
@@ -480,17 +288,13 @@ function ringGeometry(ringClass) {
     const specs = RING_SPECS.map(s => (s.score === 10 ? { ...s, outer: s.outer * COMPOUND_TEN_SCALE } : s));
     return { specs, xOuter: X_OUTER * COMPOUND_TEN_SCALE, minRing: 6 };
   }
-  return { specs: RING_SPECS, xOuter: X_OUTER, minRing: 1 }; // 'full'
+  return { specs: RING_SPECS, xOuter: X_OUTER, minRing: 1 };
 }
 
 function roundSpotLayout(round) { return round.spotLayout || 'single'; }
 function roundRingClass(round) { return round.ringClass || 'full'; }
 function spotCount(spotLayout) { return spotLayout === 'single' ? 1 : 3; }
 
-// The physical diameter of ONE spot — half the class size for an isolated
-// multi-spot face (each spot is genuinely smaller paper), unchanged for a
-// single-spot face (including a margin-cut one, which stays full size with
-// blank unscored margin). Used for cm-based group-dispersion stats.
 function spotFaceCm(faceCm, spotLayout) {
   return spotLayout === 'single' ? faceCm : faceCm / 2;
 }
@@ -499,10 +303,6 @@ function scoreFromRadiusUnits(d, ringClass) {
   if (d > FACE_R) return { score: 0, isX: false };
   const { specs, xOuter, minRing } = ringGeometry(ringClass);
   if (d <= xOuter) return { score: 10, isX: true };
-  // Read the ring boundary straight off the same specs TargetFace draws,
-  // rather than assuming an even 10-unit step per ring — isolated-spot
-  // ringClasses rescale those boundaries (see ringGeometry above), so a
-  // fixed step would score them wrong.
   const hit = [...specs].sort((a, b) => a.outer - b.outer).find(s => d <= s.outer);
   const score = hit ? hit.score : 0;
   if (score < minRing) return { score: 0, isX: false };
@@ -513,13 +313,6 @@ function uid() {
   return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
 }
 
-// ---------- stage helpers ----------
-//
-// A "stage" is `{ round: {label,distanceM,faceCm,arrowsPerEnd,ends}, ends: [{index,arrows}] }`
-// — structurally identical to what a whole session used to be before v1.4.
-// Every function in this section operates on a single stage. A session is a
-// list of stages plus shared metadata (type, bow, date, conditions, ...);
-// see the "session helpers" section below for the aggregate operations.
 
 function flattenArrows(stage) { return stage.ends.flatMap(e => e.arrows); }
 function totalScore(stage) { return flattenArrows(stage).reduce((s, a) => s + a.score, 0); }
@@ -555,10 +348,6 @@ function undoLastArrow(stage) {
   return stage;
 }
 
-// `round` (not a raw faceCm) so this can derive the physical size of what
-// x/y are actually normalized against — for a multi-spot round that's each
-// spot's own smaller diameter (spotFaceCm), not the round's class-size
-// faceCm, since x/y on those arrows are spot-local.
 function computeGroupStats(points, round) {
   const pts = points.filter(a => a.x != null && a.y != null);
   if (!pts.length) return null;
@@ -577,9 +366,6 @@ function computeGroupStats(points, round) {
   return {
     x: cx, y: cy, cxCm: cx * r, cyCm: cy * r,
     meanRadiusCm: sumR / pts.length, maxRadiusCm: maxR,
-    // Per-axis spread, kept separate rather than collapsed into the radius:
-    // a group that scatters vertically and one that scatters horizontally
-    // have the same mean radius and are not the same group.
     sdXCm: Math.sqrt(sumDx2 / pts.length), sdYCm: Math.sqrt(sumDy2 / pts.length),
     count: pts.length,
   };
@@ -589,12 +375,6 @@ function groupStats(stage, arrows) {
   return computeGroupStats(arrows, stage.round);
 }
 
-// On a multi-spot face every spot is aimed at separately, so pooling their
-// arrows into one centroid averages away exactly the thing worth seeing —
-// a vertical triple routinely groups high on the top spot and low on the
-// bottom one, and the pooled view reports that as "centred". Always returns
-// one entry per spot (just one for a single-spot round) so callers have a
-// single code path.
 function groupStatsBySpot(round, arrows) {
   const layout = roundSpotLayout(round);
   return Array.from({ length: spotCount(layout) }, (_, spot) => {
@@ -603,9 +383,6 @@ function groupStatsBySpot(round, arrows) {
   });
 }
 
-// Radius of the 10-ring in cm for this round's face — the natural yardstick
-// for "is this group tight", and it self-scales across face sizes and
-// across compound's halved 10-ring without a magic constant.
 function tenRingRadiusCm(round) {
   const { specs } = ringGeometry(roundRingClass(round));
   const ten = specs.find(s => s.score === 10);
@@ -613,14 +390,6 @@ function tenRingRadiusCm(round) {
   return ten ? (ten.outer / FACE_R) * spotR : spotR / 10;
 }
 
-// ---------- zoom sizing ----------
-//
-// How big the 10-ring actually renders, as a fraction of the visible
-// viewport, at a given zoom. This — not the face's physical diameter — is
-// what decides whether an arrow can be placed accurately by thumb: a
-// compound 10-ring is half the diameter of a recurve one, and a triple
-// sheet fits three spots in the space a single face gets, so the same "1×"
-// means very different things from one round to the next.
 function tenRingViewFraction(round, zoom) {
   const layout = roundSpotLayout(round);
   const { specs } = ringGeometry(roundRingClass(round));
@@ -628,7 +397,7 @@ function tenRingViewFraction(round, zoom) {
   const tenOuter = ten ? ten.outer : FACE_R / 10;
   let halfExtent;
   if (layout === 'single') {
-    halfExtent = FACE_R / zoom + (zoom === 1 ? 15 : 0); // mirrors TargetFace's 1× margin
+    halfExtent = FACE_R / zoom + (zoom === 1 ? 15 : 0);
   } else {
     const offsets = spotOffsets(layout);
     const spotR = FACE_R + 3;
@@ -640,37 +409,22 @@ function tenRingViewFraction(round, zoom) {
   return tenOuter / (halfExtent * 2);
 }
 
-// The yardstick every other round is measured against: a plain recurve
-// face at 1×, which is what the app has always opened at and what the tap
-// target has always been tuned for.
 function tapReferenceFraction() {
   return tenRingViewFraction({ faceCm: 40, ringClass: 'full', spotLayout: 'single' }, 1);
 }
 
 function isCompoundRingClass(ringClass) { return ringClass === 'indoor6C' || ringClass === 'spot6C'; }
 
-// Compound faces get one extra step on the ladder: their 10-ring is half
-// the diameter, so the zoom a recurve archer tops out at still leaves a
-// compound centre small. Recurve rounds keep the ladder they've always had.
 function zoomLevelsFor(round) {
   return isCompoundRingClass(roundRingClass(round)) ? [1, 2, 4, 8] : [1, 2, 4];
 }
 
-// Open at the first zoom where the 10-ring is at least as big on screen as
-// a recurve face's is at 1×. Compound centres and vertical triples start
-// zoomed in because at 1× they are genuinely too small to tap accurately;
-// a plain recurve face still opens at 1×, unchanged.
 function defaultZoomFor(round) {
   const target = tapReferenceFraction();
   const levels = zoomLevelsFor(round);
   return levels.find(z => tenRingViewFraction(round, z) >= target) || levels[levels.length - 1];
 }
 
-// Whether a group's offset from centre is real or just the scatter of a
-// small sample: the standard error of the centroid, against the same
-// two-sigma bar sessionInsight uses for fatigue. Below that the group is
-// centred as far as this many arrows can tell, and "move your aim 1cm
-// left" would be chasing noise.
 function groupOffsetIsReal(stats) {
   if (!stats || stats.count < 2) return false;
   const offset = Math.sqrt(stats.cxCm ** 2 + stats.cyCm ** 2);
@@ -678,11 +432,6 @@ function groupOffsetIsReal(stats) {
   return offset >= Math.max(0.3, 2 * se);
 }
 
-// A structured read of one group: where it sits, how wide it is, and which
-// way it scatters — kept descriptive on purpose. The offset is arithmetic
-// (it's how far off centre the arrows actually landed, so it's also the
-// size of the correction that would centre them); the *cause* is not, and
-// this app deliberately doesn't guess at one — see sessionInsight.
 function describeGroupShape(stats, round) {
   if (!stats) return null;
   const offsetCm = Math.sqrt(stats.cxCm ** 2 + stats.cyCm ** 2);
@@ -696,11 +445,6 @@ function describeGroupShape(stats, round) {
   else if (tight) headline = 'Compatto ma spostato';
   else headline = 'Spostato e disperso';
 
-  // Which way it scatters. Only called out when one axis clearly dominates
-  // — a roughly round group has no axis worth naming — and only once the
-  // group is wide enough for "which way" to mean anything: a group tight
-  // enough to read as a single hole has an axis in the arithmetic but not
-  // on the target, and naming it would be reporting rounding noise.
   const ratio = stats.sdYCm > 0 ? stats.sdXCm / stats.sdYCm : 1;
   const axis = (stats.count < 3 || stats.meanRadiusCm < 0.3) ? null
     : ratio > 1.5 ? 'orizzontale'
@@ -710,25 +454,8 @@ function describeGroupShape(stats, round) {
   return { offsetCm, offCentre, tight, headline, axis, stats };
 }
 
-// Below this many positioned arrows an offset is a rumour, not a reading —
-// two-sigma on a handful of arrows still clears far too easily, and a sight
-// moved on that evidence is as likely to be moved the wrong way.
 const SIGHT_MIN_ARROWS = 6;
 
-// A graded verdict on whether the group is actually telling you to move
-// anything, rather than just handing over an offset and leaving the archer
-// to assume it's a correction. Four things can be true of an off-centre
-// group and only one of them is worth touching the sight for:
-//   insufficient — too few arrows to distinguish a bias from scatter
-//   centred      — the offset is inside its own error bars
-//   unstable     — the group moved during the session, so there's no one
-//                  offset to correct to; a sight change chases a drift
-//   spread       — the offset is real but smaller than how wide the group
-//                  is, so consistency is the binding constraint, not aim
-//   adjust       — real, stable, and big relative to the spread
-// `arrows` must be in the order they were shot; the drift test depends on
-// it. Says nothing about WHY the group sits where it does — sight, anchor,
-// stance, spine and wind all move it, and this data can't separate them.
 function assessSightAdjustment(arrows, round) {
   const positioned = (arrows || []).filter(a => a.x != null && a.y != null);
   const stats = computeGroupStats(positioned, round);
@@ -748,9 +475,6 @@ function assessSightAdjustment(arrows, round) {
   return { verdict: 'adjust', stats, offsetCm };
 }
 
-// Do two spots sit far enough apart to be worth correcting separately, or
-// is the difference within what this many arrows can resolve? Same
-// two-sigma test as groupOffsetIsReal, applied to the gap between them.
 function spotsDifferSignificantly(a, b) {
   if (!a || !b || a.count < 2 || b.count < 2) return false;
   const gap = Math.sqrt((a.cxCm - b.cxCm) ** 2 + (a.cyCm - b.cyCm) ** 2);
@@ -759,9 +483,6 @@ function spotsDifferSignificantly(a, b) {
   return gap >= Math.max(0.5, 2 * Math.sqrt(seA + seB));
 }
 
-// The widest significant gap between any two spots, or null if they're all
-// consistent with each other — the one thing a per-spot breakdown can say
-// that a pooled group never could.
 function widestSpotGap(perSpot) {
   const usable = perSpot.filter(p => p.stats && p.stats.count >= 2);
   let worst = null;
@@ -776,20 +497,6 @@ function widestSpotGap(perSpot) {
   return worst;
 }
 
-// ---------- flyers ----------
-//
-// One bad release is not the same kind of event as the group it landed
-// outside of, and mean/max radius don't distinguish them: a single flyer
-// sets maxRadiusCm on its own and drags meanRadiusCm up with it, so a
-// tight group with one mistake reads as a loose group. Splitting them
-// answers two different questions — how well am I grouping, and how often
-// do I throw one — instead of blurring both into one number.
-//
-// Elliptical distance (dx/sdX, dy/sdY) rather than plain radius, because a
-// group that legitimately scatters vertically shouldn't have its tall
-// arrows called flyers. At 3 sigma a true bivariate normal leaves ~1.1% of
-// arrows outside, so on a 60-arrow end this flags roughly one arrow by
-// chance — anything more than that is a real tail.
 const FLYER_SIGMA = 3;
 const FLYER_MIN_ARROWS = 8;
 
@@ -807,27 +514,6 @@ function separateFlyers(points, round) {
   return { coreStats: computeGroupStats(core, round), flyers, all: stats };
 }
 
-// ---------- expected score model ----------
-//
-// The group readout speaks in centimetres, which is the wrong currency: an
-// archer decides whether to touch the sight in points. Fitting the arrows
-// as a 2D normal (centroid + per-axis spread, all of which computeGroupStats
-// already returns) and integrating it over the ring boundaries turns the
-// group into an expected points-per-arrow — and, by re-running it with the
-// centroid moved to zero, into the two numbers actually worth knowing:
-// how much a perfect sight correction would be worth, and how much is left
-// on the table by spread alone, which no sight setting can recover.
-//
-// Deliberately a MODEL, not a measurement: it assumes the arrows are
-// normally distributed, which flyers violate (see separateFlyers). It's
-// reported alongside the real average so a bad fit is visible rather than
-// hidden.
-//
-// Grid integration rather than a closed form: the score is a step function
-// of radius, so there's nothing smooth to integrate analytically. An odd
-// node count puts a sample exactly on the centroid, and +-4 sigma covers
-// 99.99% of the mass; the weights are renormalized so the truncated tail
-// doesn't quietly bias the result downward.
 const SCORE_MODEL_NODES = 121;
 const SCORE_MODEL_SIGMAS = 4;
 
@@ -841,9 +527,6 @@ function expectedScorePerArrow(round, cxCm, cyCm, sdXCm, sdYCm) {
   const n = SCORE_MODEL_NODES;
   const stepX = (2 * SCORE_MODEL_SIGMAS * sdXCm) / (n - 1);
   const stepY = (2 * SCORE_MODEL_SIGMAS * sdYCm) / (n - 1);
-  // Marginal weights, computed once instead of n^2 times: the distribution
-  // is separable and both axes share the same grid of standard scores, so
-  // the 2D weight at (i,j) is just w[i]*w[j].
   const w = [];
   for (let i = 0; i < n; i++) {
     const z = -SCORE_MODEL_SIGMAS + (i * 2 * SCORE_MODEL_SIGMAS) / (n - 1);
@@ -862,14 +545,8 @@ function expectedScorePerArrow(round, cxCm, cyCm, sdXCm, sdYCm) {
   return weight ? sum / weight : 0;
 }
 
-// The best a single arrow can score. X counts 10, so this is the ceiling on
-// every ring class the app models.
 const MAX_ARROW_SCORE = 10;
 
-// The full read: what this group is worth, what centring it would be worth,
-// and what the spread costs on top. `aim` is the honest size of the prize
-// for a sight correction — and it is routinely much smaller than the
-// centimetre offset makes it feel, which is exactly why it's worth showing.
 function pointsBreakdown(stats, round) {
   if (!stats || stats.count < 2) return null;
   const expected = expectedScorePerArrow(round, stats.cxCm, stats.cyCm, stats.sdXCm, stats.sdYCm);
@@ -877,60 +554,21 @@ function pointsBreakdown(stats, round) {
   return {
     expected,
     centred,
-    // Clamped at zero: the model can put a marginally off-centre group a
-    // hair above a centred one through grid noise, and "moving your sight
-    // would LOSE you 0.01 points" is not a thing worth printing.
     aim: Math.max(0, centred - expected),
     spread: Math.max(0, MAX_ARROW_SCORE - centred),
   };
 }
 
-// ---------- cross-round comparability ----------
-//
-// Every other figure in the app is locked to one round shape, so there's no
-// way to ask "am I shooting better at 18m or at 70m" — the scores aren't
-// comparable and neither are the centimetres, since the same angular error
-// makes a group twice as wide at twice the distance. Dividing the group by
-// the distance removes exactly that, leaving the angle the archer's form
-// actually subtends. Milliradians because 1 mrad is 1cm at 10m, which makes
-// the number easy to sanity-check.
-//
-// This is a physical normalization, not a handicap or a rating: it says
-// nothing about how the two distances compare in difficulty (wind and sight
-// marks don't scale linearly), only about how tightly the archer is
-// shooting at each. A proper cross-round rating would need a published
-// scheme (Archery GB's handicap tables are the established one; World
-// Archery has no official equivalent) and is deliberately not invented here.
 function angularDispersionMrad(stats, distanceM) {
   if (!stats || !distanceM) return null;
   return (stats.meanRadiusCm / 100) / distanceM * 1000;
 }
 
-// Compares distance + face size + spot layout + ring class, not arrows-per-
-// end/ends — how a round gets chunked into ends is a scoring convention,
-// not a real difficulty difference, so two rounds at the same distance/
-// face/target-variant are the same round for comparison purposes even if
-// one was shot 12x6 and the other 6x12. A WA1440's 70m stage and a
-// standalone Targa 70m session DO count as the same round on purpose; two
-// "Personalizzata" stages at different distances or face sizes never do —
-// and neither do, say, an Indoor 18m single face and an Indoor 18m triple
-// vertical, despite sharing distanceM/faceCm: they're not the same
-// challenge, so they must never share a personal-best bucket.
 function sameRound(a, b) {
   return a.distanceM === b.distanceM && a.faceCm === b.faceCm
     && roundSpotLayout(a) === roundSpotLayout(b) && roundRingClass(a) === roundRingClass(b);
 }
 
-// entries: a flat list from stageEntries() — see below. scope: { round, bowType, sessionType }.
-// Unlike Statistiche — which groups by distance+face alone and compares
-// per-arrow — a personal best here must also have the SAME TOTAL ARROW
-// COUNT as the stage being shot. Two reasons, and they point the same way:
-// comparing raw totals across different lengths meant a 72-arrow Targa 70m
-// always outranked a 36-arrow WA1440 70m stage no matter how well the
-// latter was shot; and paceVsPB below compares the two cumulative curves
-// arrow by arrow, which is only meaningful between rounds of equal length.
-// Chunking still doesn't matter (12x6 and 6x12 are both 72 arrows, and
-// sameRound already treats them as the same round).
 function findPersonalBest(entries, scope, excludeSessionId) {
   const scopeArrows = scope.round.arrowsPerEnd * scope.round.ends;
   const candidates = entries.filter(e =>
@@ -954,17 +592,6 @@ function paceVsPB(stage, pbEntry) {
   return curCum[shot - 1] - pbAtShot;
 }
 
-// ---------- session helpers ----------
-//
-// A session is `{ id, stages: [stage, ...], sessionType, bowType,
-// conditions, status, startedAt, completedAt, location, note }`.
-// (Sessions saved before v1.19 also carry `roundId`/`roundLabel`; nothing
-// reads them — the display name is derived from the stage shape instead,
-// see sessionDisplayName.)
-// status/completedAt are session-wide: a multi-stage session only becomes
-// 'completed' once every stage is full, so a partially-shot WA1440 never
-// counts toward anyone's personal best (matches how a partially-shot single
-// round already worked before multi-stage rounds existed).
 
 function createSession(roundDef, meta) {
   const stages = roundDef.stages.map(st => ({
@@ -979,10 +606,6 @@ function createSession(roundDef, meta) {
     stages,
     sessionType: meta.sessionType || 'allenamento',
     bowType: meta.bowType || null,
-    // Preset indoor rounds are categorised "Indoor 18m"/"Indoor 25m"; a
-    // custom round has no category worth trusting, so it falls back to the
-    // shape. Either way the archer can change it in the conditions editor —
-    // this only decides which questions are worth putting in front of them.
     conditions: {
       ...emptyConditions(),
       environment: /^Indoor/.test(roundDef.category || '')
@@ -1001,11 +624,8 @@ function sessionFlattenArrows(session) { return session.stages.flatMap(flattenAr
 function sessionTotalScore(session) { return session.stages.reduce((s, st) => s + totalScore(st), 0); }
 function sessionXCount(session) { return session.stages.reduce((s, st) => s + xCount(st), 0); }
 function sessionArrowsShot(session) { return session.stages.reduce((s, st) => s + arrowsShotCount(st), 0); }
-// How many arrows the round called for, shot or not — only meaningful for a
-// session that didn't get there, so it exists for the partial-session copy.
 function sessionPlannedArrows(session) { return session.stages.reduce((s, st) => s + totalArrowsInRound(st), 0); }
 
-// Index of the first not-yet-full stage, or the last stage if all are full.
 function activeStageIndex(session) {
   const idx = session.stages.findIndex(st => arrowsShotCount(st) < totalArrowsInRound(st));
   return idx === -1 ? session.stages.length - 1 : idx;
@@ -1023,12 +643,6 @@ function sessionAddArrow(session, arrow) {
   };
 }
 
-// Commits a confirmed volée and stamps the end with the moment it was
-// confirmed. The stamp is what every pace figure is derived from (see
-// endDurations) — it measures shooting AND scoring, since the app gets used
-// at the target as much as at the line, and nothing downstream claims
-// otherwise. Ends saved before this existed simply have no `at`, and every
-// reader skips them.
 function sessionConfirmEnd(session, arrows, at) {
   const stageIdx = activeStageIndex(session);
   const endIdx = currentEndIndex(session.stages[stageIdx]);
@@ -1053,32 +667,6 @@ function sessionUndoLastArrow(session) {
   return session;
 }
 
-// ---------- interrupted sessions ----------
-//
-// Rain, light, a broken nock, running out of time: rounds get abandoned,
-// and before this they stayed 'in_progress' forever — sitting in Home's
-// resume list and counting for nothing. Closing one early marks it
-// 'partial', a third status alongside in_progress/completed.
-//
-// How a partial counts, which is the whole question:
-//   - Records and rankings (personal bests, the "best" column) use only
-//     rounds that were actually finished. A 30-arrow half-round can't be
-//     ranked against a 60-arrow one, and per-arrow averaging doesn't fix
-//     that — a short session is a sprint, and this app charts fatigue as a
-//     real effect precisely because the back half is harder.
-//   - Arrow-weighted aggregates and diagnostics (lifetime totals, the
-//     per-arrow trend, colour distribution, group and dispersion analysis,
-//     condition buckets) DO include partials. Those arrows were really
-//     shot, every one of those figures is already weighted by arrow count
-//     so a short session contributes proportionally less, and discarding
-//     them would throw away real evidence about how someone was shooting.
-//   - Below MIN_ARROWS_FOR_PARTIAL_STATS the session is kept for the record
-//     but counts for nothing: an average over three arrows is noise.
-//
-// A finished STAGE inside a partial session is still a finished round —
-// abandoning a WA1440 at the third distance doesn't un-shoot the first two
-// — so those stages stay eligible for personal bests. Sessions left
-// 'in_progress' are untouched by all of this: they're still being shot.
 const MIN_ARROWS_FOR_PARTIAL_STATS = 12;
 
 function closeSessionEarly(session) {
@@ -1086,8 +674,6 @@ function closeSessionEarly(session) {
   return { ...session, status: 'partial', completedAt: new Date().toISOString() };
 }
 
-// Closing early is a judgement call made at the range, and sometimes the
-// wrong one — reopening puts the session back exactly where it was.
 function reopenSession(session) {
   if (session.status !== 'partial') return session;
   return { ...session, status: 'in_progress', completedAt: null };
@@ -1095,14 +681,11 @@ function reopenSession(session) {
 
 function stageIsFull(entry) { return arrowsShotCount(entry) >= totalArrowsInRound(entry); }
 
-// Whether a stage entry may hold a record: it has to be a round that was
-// actually shot end to end.
 function entryIsRankable(entry) {
   if (entry.status === 'completed') return true;
   return entry.status === 'partial' && stageIsFull(entry);
 }
 
-// Whether a stage entry counts toward arrow-weighted aggregates.
 function entryCountsForStats(entry) {
   if (entry.status === 'completed') return true;
   return entry.status === 'partial' && arrowsShotCount(entry) >= MIN_ARROWS_FOR_PARTIAL_STATS;
@@ -1113,9 +696,6 @@ function sessionCountsForStats(session) {
   return session.status === 'partial' && sessionArrowsShot(session) >= MIN_ARROWS_FOR_PARTIAL_STATS;
 }
 
-// "Tappa 2 di 4 · Volée 3 di 6" for a multi-stage session, or just "Volée 3
-// di 6" for a single-stage one — used anywhere a compact progress string is
-// shown (Home's resume card, the shooting screen header).
 function sessionProgressLabel(session) {
   const idx = activeStageIndex(session);
   const stage = session.stages[idx];
@@ -1123,25 +703,6 @@ function sessionProgressLabel(session) {
   return session.stages.length > 1 ? `Tappa ${idx + 1} di ${session.stages.length} · ${endLabel}` : endLabel;
 }
 
-// Standardized display name for a session — always computed from its round
-// shape, never freely typed (the old free-text "Nome prova" field let two
-// identical 30m/40cm rounds end up named completely differently, or not
-// named at all beyond the generic "Personalizzata"). Returns the archetype
-// name alone ("Targa 70m", "WA 1440") with nothing appended when the shape
-// is recognized; a session that doesn't match any known archetype gets
-// named after its actual distance(s) and face size(s) instead, and
-// `isArchetype: false` so callers can flag it visually rather than let it
-// pass as a "real" round name. Two multi-stage archetypes are recognized
-// this way: a 4-stage round (this club's WA 1440 aggregate convention) and
-// a 2-stage 25m+18m round (the standard FITARCO/WA Combined round). Any
-// other multi-stage shape isn't a known archetype.
-// WA 1440 is four distances shot long-to-short, the two longest on the
-// 122cm face and the two shortest on the 80cm face. The distances
-// themselves vary by category (90/70/50/30 for senior men, 70/60/50/30 for
-// senior women, shorter again for juniors and para classes), so the
-// archetype is recognised by that face-and-ordering shape rather than one
-// hardcoded distance set. Matching on stage count alone — as this used to —
-// labelled any four-stage session "WA 1440", including four rounds at 18m.
 function isWA1440(stages) {
   if (stages.length !== 4) return false;
   const faces = stages.map(st => st.round.faceCm);
@@ -1150,9 +711,6 @@ function isWA1440(stages) {
     && dists.every((d, i) => i === 0 || d < dists[i - 1]);
 }
 
-// The standard FITARCO/WA indoor combined round: 25m on a 60cm face and 18m
-// on a 40cm face, in either order. Face sizes are checked too — 25m and 18m
-// on some other face is a different round.
 function isWACombined(stages) {
   if (stages.length !== 2) return false;
   const shot = stages.map(st => `${st.round.distanceM}/${st.round.faceCm}`).sort();
@@ -1170,18 +728,11 @@ function sessionDisplayName(session) {
   return { name: stages.map(st => `${st.round.distanceM}m · ${st.round.faceCm}cm`).join(' + '), isArchetype: false };
 }
 
-// Renders a session's standardized name — full-strength text for a
-// recognized archetype ("Targa 70m", "WA 1440"), dimmed for a shape that
-// doesn't match one, so a raw "30m · 80cm" distance/face label reads as
-// descriptive rather than passing as an official round name.
 function SessionName({ session }) {
   const { name, isArchetype } = sessionDisplayName(session);
   return <span style={isArchetype ? undefined : { color: T.textFaint }}>{name}</span>;
 }
 
-// Flattens every session's stages into virtual per-stage records for
-// personal-best matching and analysis — the one place a multi-distance
-// round gets "unbundled" so each distance is judged on its own history.
 function stageEntries(sessions) {
   return sessions.flatMap(s => s.stages.map((stage, i) => ({
     sessionId: s.id,
@@ -1192,9 +743,6 @@ function stageEntries(sessions) {
     sessionType: s.sessionType,
     bowType: s.bowType,
     conditions: s.conditions,
-    // Carried through for scoreByLocation. Sessions have always recorded a
-    // field and stage entries have always dropped it, which is why nothing
-    // could be broken down by where it was shot.
     location: s.location,
     status: s.status,
     startedAt: s.startedAt,
@@ -1202,10 +750,6 @@ function stageEntries(sessions) {
   })));
 }
 
-// Sessions saved before v1.4 have a single flat `round`+`ends` instead of
-// `stages`. Rather than migrate stored data, normalize on the way in — old
-// sessions keep working untouched and only get rewritten to the new shape
-// the next time they're edited (via the normal upsert-on-update path).
 function normalizeSession(session) {
   if (session.stages) return session;
   return {
@@ -1223,28 +767,9 @@ function describeBias(cxCm, cyCm) {
   return parts.join(', ');
 }
 
-// A short, deterministic 1-2 sentence takeaway for a completed session —
-// no external AI call, just arithmetic over the archer's own history, so it
-// works fully offline and never invents anything not in the data.
-//
-// Sentence 1 ("headline"): this session's points-per-arrow against the
-// historical points-per-arrow for the SAME round shape + tipo + arco,
-// combined per stage (arrow-weighted) so a multi-stage session is compared
-// fairly even when its stages have very different baselines.
-//
-// Sentence 2 ("detail"): whichever signal is most notable, in priority
-// order — group bias, in-session fatigue (first half vs second half),
-// misses, then gold rate. Omitted if nothing stands out.
-//
-// Everything here reports what happened; nothing attributes a cause. The
-// archer knows what they changed today and this function doesn't, so a
-// confident wrong explanation is worse for them than a bare observation.
 function sessionInsight(session, allSessions) {
   const entries = stageEntries(allSessions);
   let baselineSum = 0, baselineArrows = 0;
-  // Distinct sessions, not a running total across stages — a 4-stage
-  // session used to count its baseline sessions once per stage and claim a
-  // sample up to 4x larger than it really compared against.
   const histSessions = new Set();
   session.stages.forEach(stage => {
     const hist = entries.filter(e =>
@@ -1252,12 +777,6 @@ function sessionInsight(session, allSessions) {
       sameRound(e.round, stage.round) &&
       (e.bowType || null) === (session.bowType || null) &&
       (e.sessionType || 'allenamento') === (session.sessionType || 'allenamento'))
-      // Most recent first, then capped: comparing today against every
-      // session ever shot means comparing an improving archer against a
-      // worse version of themselves indefinitely, so a good session keeps
-      // reading as "sopra la media" long after it stopped being true (and
-      // the reverse once form is found). A rolling window tracks the level
-      // they're actually at now.
       .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
       .slice(0, INSIGHT_BASELINE_SESSIONS);
     if (!hist.length) return;
@@ -1288,8 +807,6 @@ function sessionInsight(session, allSessions) {
     }
   }
 
-  // Secondary signal — computed from the stage with the most shot arrows,
-  // which for the common single-stage session just is the session.
   const mainStage = session.stages.reduce((a, b) => (arrowsShotCount(b) > arrowsShotCount(a) ? b : a));
   const posArrows = flattenArrows(mainStage).filter(a => a.x != null && a.y != null);
   const group = posArrows.length ? computeGroupStats(posArrows, mainStage.round) : null;
@@ -1301,13 +818,6 @@ function sessionInsight(session, allSessions) {
   const secondAvg = secondHalfArrows.length ? secondHalfArrows.reduce((s, a) => s + a.score, 0) / secondHalfArrows.length : null;
   const fatigueDelta = firstAvg != null && secondAvg != null ? secondAvg - firstAvg : null;
 
-  // A half-to-half difference has to clear this session's OWN noise before
-  // it means anything. The old test was a flat 0.4 points with no dispersion
-  // term: for a typical per-arrow spread that sits barely over one standard
-  // error of the difference, so a perfectly steady archer tripped the
-  // "affaticamento" or "buona ripresa" line a large fraction of the time.
-  // Two standard errors, with a 0.4 floor so a freakishly tight session
-  // can't call a trivial wobble significant either.
   const stageArrows = flattenArrows(mainStage).map(a => a.score);
   const stageMean = stageArrows.length ? stageArrows.reduce((s, v) => s + v, 0) / stageArrows.length : 0;
   const stageSd = stageArrows.length > 1
@@ -1323,11 +833,6 @@ function sessionInsight(session, allSessions) {
   const golds = arrows.filter(a => a.score === 10).length;
   const goldRate = arrows.length ? golds / arrows.length : 0;
 
-  // On a multi-spot face, spots that disagree with each other outrank the
-  // overall offset: pooling them is what hides the pattern, so if the data
-  // can resolve a difference between spots that's the more useful thing to
-  // say — and the pooled offset below would be an average of groups the
-  // archer never shot as one.
   const spotGap = roundSpotLayout(mainStage.round) !== 'single'
     ? widestSpotGap(groupStatsBySpot(mainStage.round, posArrows))
     : null;
@@ -1335,12 +840,6 @@ function sessionInsight(session, allSessions) {
   if (spotGap) {
     sentences.push(`Gli spot non sono allineati tra loro: ${spotGap.gapCm.toFixed(1)} cm tra lo spot ${spotGap.a + 1} e lo spot ${spotGap.b + 1}. Vanno valutati separatamente.`);
   } else if (group && Math.sqrt(group.cxCm ** 2 + group.cyCm ** 2) >= 1.5) {
-    // Reports the offset and stops there. It used to add "attenzione al
-    // rilascio", which is a diagnosis the data cannot support — a group
-    // that sits consistently off centre is more often a sight setting than
-    // a release fault, and stance, anchor, spine and wind all move it too.
-    // This is the only line in the app that tells the archer what to change
-    // about their technique, so it is the last one that should guess.
     sentences.push(`Gruppo spostato ${describeBias(group.cxCm, group.cyCm)} rispetto al centro del bersaglio.`);
   } else if (fatigueDelta != null && fatigueDelta <= -fatigueThreshold) {
     sentences.push('Punteggio in calo nella seconda parte: possibile affaticamento.');
@@ -1357,20 +856,6 @@ function sessionInsight(session, allSessions) {
   return sentences;
 }
 
-// completedList: stage entries (from stageEntries()) already filtered to
-// status==='completed' and whatever round-shape/arco/tipo scope the caller
-// cares about. A stage entry has the same {round, ends, ...} shape a stage
-// does, so every function below works whether it's called with entries
-// (Storico) or, in the shooting screen, directly with the active stage.
-// Per end position (1st volée, 2nd, ...), across every session in the
-// list: the range (min-max) and average of that end's own per-arrow
-// average — a "how do I tend to perform at volée N" view, not just a
-// single flat average, so a real peak (or a dip) at a particular end is
-// visible instead of averaged away. Per-arrow rather than per-end-total so
-// ends with different arrow counts stay comparable.
-// Linear interpolation between order statistics — the same definition
-// spreadsheets use, so a quartile printed here matches one worked out by
-// hand. `sorted` must already be ascending.
 function quantile(sorted, q) {
   if (!sorted.length) return null;
   if (sorted.length === 1) return sorted[0];
@@ -1379,14 +864,6 @@ function quantile(sorted, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
-// Median and interquartile band, NOT min-max. The range between the best
-// and worst a volée has ever gone is not a property of the archer: it can
-// only grow as sessions accumulate, so a round shape with thirty sessions
-// draws a visibly wider band than one with six purely from having been shot
-// more. The quartiles are stable under sample size and say the thing the
-// chart is actually for — where this volée usually lands. `n` rides along
-// so a volée that only the long rounds ever reach can be read with its
-// thinner support in view.
 function endRangeStats(completedList) {
   const maxEnds = completedList.reduce((m, s) => Math.max(m, s.round.ends), 0);
   const rows = [];
@@ -1411,13 +888,6 @@ function endRangeStats(completedList) {
   return rows;
 }
 
-// ---------- uncertainty ----------
-//
-// Ordinary least squares of y on x, with the standard error of the slope —
-// enough to ask "is this line actually sloping, or am I reading noise",
-// which is the question every trend chart in the app silently invited and
-// never answered. Returns null below three points, where a slope has no
-// residual degrees of freedom left to estimate its own error from.
 function linearFit(points) {
   const n = points.length;
   if (n < 3) return null;
@@ -1433,9 +903,6 @@ function linearFit(points) {
   return { slope, intercept, slopeSe, n };
 }
 
-// Is the session-to-session line going anywhere? Same two-sigma bar the
-// rest of the app uses. `perTen` restates the slope over ten sessions,
-// because a slope per session is a number nobody can feel.
 function trendVerdict(series, key = 'avg') {
   const points = series.map((row, i) => ({ x: i, y: row[key] })).filter(p => Number.isFinite(p.y));
   const fit = linearFit(points);
@@ -1450,11 +917,6 @@ function trendVerdict(series, key = 'avg') {
   };
 }
 
-// Each session's average with its own error bar. A 60-arrow average carries
-// a standard error of roughly a quarter point, which is bigger than most of
-// the movement the trend line shows — so plotting the points bare invites
-// the archer to read a story into scatter. The band is +-2 SE: sessions
-// whose bands overlap did not measurably differ.
 function avgTrendWithBands(completedList) {
   return completedList
     .slice()
@@ -1469,7 +931,6 @@ function avgTrendWithBands(completedList) {
     });
 }
 
-// Population standard deviation of a session's individual arrow scores.
 function scoreStdDevBySession(completedList) {
   return completedList
     .slice()
@@ -1483,23 +944,8 @@ function scoreStdDevBySession(completedList) {
     });
 }
 
-// How many sessions before the sigma-versus-mean relationship can be fitted
-// from the archer's own data. Below this the raw sigma is shown instead,
-// with the caveat that it moves with the average.
 const CONSISTENCY_FIT_MIN_SESSIONS = 5;
 
-// Raw sigma is a bad consistency measure and this chart used to present it
-// as a good one. Arrow scores are capped at 10, so as a group tightens every
-// arrow converges on the ceiling and sigma is dragged to zero with it: an
-// archer improving from 8.0 to 9.5 points per arrow will show a falling
-// sigma whether or not they became any steadier. Plotted next to the average
-// it is close to an upside-down copy of it.
-//
-// What's left once that's removed is the useful part. Fitting sigma against
-// the session average over the archer's own history gives the sigma a
-// session of that quality would normally have; the residual is how much
-// steadier (below zero) or streakier (above zero) it actually was. Self-
-// calibrating, so it needs no reference table and no assumption about level.
 function consistencyTrend(completedList) {
   const rows = scoreStdDevBySession(completedList);
   const usable = rows.filter(r => r.stddev != null);
@@ -1516,19 +962,6 @@ function consistencyTrend(completedList) {
   };
 }
 
-// Dispersion and drift over time, computed PER SPOT. Pooling every arrow on
-// a triple face through one centroid — which this did — mixes three
-// separately-aimed groups into a group nobody shot: the centroid lands
-// between the spots, and any disagreement between them is added to the
-// dispersion as if it were scatter. That's the exact error groupStatsBySpot
-// exists to prevent, and it was still live here after the group readouts
-// were fixed.
-//
-// Dispersion is the arrow-weighted mean of the per-spot dispersions, which
-// for a single-spot round is unchanged. Drift is only a direction when
-// there's one aim point: on a multi-spot face each spot gets its own offset
-// magnitude instead, since averaging three directions produces a vector
-// pointing nowhere in particular.
 function dispersionTrend(completedList) {
   return completedList
     .slice()
@@ -1576,15 +1009,6 @@ function scoreDistribution(completedList) {
   }));
 }
 
-// dimension: one of CONDITION_DIMENSIONS ('wind' | 'timeOfDay' | 'sun' | 'tags').
-// avg is per-arrow (comparable to the fatigue curve's 0-10 scale), not per-session total.
-// Each bar now carries its own two-sigma error bar. Without one, a bucket
-// built from three sessions renders exactly as authoritatively as one built
-// from thirty, and the eye reads any difference in bar height as a real
-// effect — which, at these sample sizes, it usually isn't. The error bar is
-// the sampling error only; it says nothing about the confounding these
-// buckets are full of (your windy sessions may all be from a period when you
-// were shooting worse anyway), which is why the UI says so in words.
 function scoreByCondition(completedList, dimension) {
   const dim = CONDITION_DIMENSIONS.find(d => d.id === dimension);
   const buckets = {};
@@ -1613,17 +1037,10 @@ function scoreByCondition(completedList, dimension) {
     .filter(r => r.count >= MIN_SESSIONS_PER_CONDITION);
 }
 
-// ---------- training load ----------
-//
-// Nothing in the app tracked volume, which is odd for a training log: how
-// much you shoot is the best-established driver of how well you shoot, and
-// every session already carries the date needed to count it. Weeks run
-// Monday to Sunday and are emitted unbroken, so a fortnight off shows up as
-// two empty columns rather than silently closing the gap.
 function weekStartOf(iso) {
   const d = new Date(iso);
   d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // Monday = 0
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d;
 }
 
@@ -1648,8 +1065,6 @@ function weeklyVolume(sessions, weeks = 16) {
   return Array.from(buckets.values());
 }
 
-// Whole days since the last session that counted — the number a training
-// log should put in front of you without being asked.
 function daysSinceLastSession(sessions, now = new Date()) {
   const counted = sessions.filter(sessionCountsForStats);
   if (!counted.length) return null;
@@ -1657,12 +1072,6 @@ function daysSinceLastSession(sessions, now = new Date()) {
   return Math.floor((now - new Date(latest.completedAt)) / 86400000);
 }
 
-// ---------- contrasts ----------
-//
-// Two arrow-weighted means with a two-sigma test on their difference. The
-// app could already FILTER by session type but never CONTRASTED them, so
-// the question every archer asks — how much do I drop in competition — took
-// flipping between two chips and remembering two numbers.
 function meanWithError(entries) {
   let sum = 0, sumSq = 0, arrows = 0;
   entries.forEach(e => flattenArrows(e).forEach(a => { sum += a.score; sumSq += a.score * a.score; arrows += 1; }));
@@ -1680,9 +1089,6 @@ function contrastGroups(entriesA, entriesB) {
   return { a, b, diff, se, significant: Math.abs(diff) >= 2 * se };
 }
 
-// Gara against allenamento, on whatever scope the caller has already
-// filtered to. Arrow-weighted, so a single long competition doesn't outvote
-// a season of training.
 function typeContrast(entries) {
   const gara = entries.filter(e => (e.sessionType || 'allenamento') === 'gara');
   const training = entries.filter(e => (e.sessionType || 'allenamento') === 'allenamento');
@@ -1690,13 +1096,6 @@ function typeContrast(entries) {
   return contrastGroups(gara, training);
 }
 
-// ---------- position within the end ----------
-//
-// Which arrow of the volée is it? The data has always been there, ordered,
-// and nothing ever looked: a first arrow shot cold and a last arrow shot
-// after two sighters of feedback are different shots, and archers routinely
-// have a strong preference between them. Two-sigma test of the first arrow
-// against all the others, so a hunch doesn't get printed as a finding.
 function arrowPositionStats(completedList) {
   const perEnd = completedList.reduce((m, e) => Math.max(m, e.round.arrowsPerEnd), 0);
   const slots = Array.from({ length: perEnd }, () => ({ sum: 0, sumSq: 0, n: 0 }));
@@ -1723,11 +1122,6 @@ function arrowPositionStats(completedList) {
   return { rows, firstArrow: { diff, se, significant: Math.abs(diff) >= 2 * se, restAvg } };
 }
 
-// ---------- X rate ----------
-//
-// X count existed as one lifetime tile and nothing else, which undersells
-// it: for compound especially the X is what separates two archers who both
-// shoot tens, and it's the tie-break that decides placings.
 function xRateTrend(completedList) {
   return completedList
     .slice()
@@ -1742,11 +1136,6 @@ function xRateTrend(completedList) {
     });
 }
 
-// ---------- where you shoot ----------
-//
-// `location` was collected on every session and only ever printed back.
-// Free text, so it's grouped case- and whitespace-insensitively, and the
-// most-used spelling is what gets displayed.
 function normalizeLocationKey(location) {
   return (location || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
@@ -1772,14 +1161,6 @@ function scoreByLocation(completedList) {
     .sort((a, b) => b.avg - a.avg);
 }
 
-// ---------- rhythm ----------
-//
-// Ends carry `at`, the moment the volée was confirmed (see sessionConfirmEnd).
-// The gap between consecutive stamps is how long that volée took to shoot
-// AND score, which is the honest description — the app is used at the target
-// as often as at the line, so this is pace of work, not draw time. Gaps
-// beyond REST_GAP_SECONDS are dropped as breaks rather than folded into an
-// average they would dominate.
 const REST_GAP_SECONDS = 15 * 60;
 
 function endDurations(entry) {
@@ -1794,10 +1175,6 @@ function endDurations(entry) {
   return out;
 }
 
-// Splits each session's own volées at its own median pace, then contrasts
-// the two halves. Within-session so a slow session and a fast archer aren't
-// compared with each other, and the median is per session so it adapts to
-// how that day was shot.
 function paceContrast(completedList) {
   const slow = [], fast = [];
   let sessionsWithTiming = 0;
@@ -1820,8 +1197,6 @@ function paceContrast(completedList) {
   return { sessionsWithTiming, contrast: { slow: a, fast: b, diff, se, significant: Math.abs(diff) >= 2 * se } };
 }
 
-// Median seconds per volée, session by session — the plain descriptive
-// counterpart to the contrast above.
 function paceTrend(completedList) {
   return completedList
     .slice()
@@ -1870,30 +1245,11 @@ function exportJson(sessions) {
   }
 }
 
-// ---------- storage ----------
-//
-// Sessions live in Supabase (table `sessions`, one row per session, RLS
-// scoped to auth.uid()) so the same data is available from any device you
-// log into — not tied to one browser or one Claude conversation. Every
-// mutation upserts just the changed session; there is no "rewrite the
-// whole array" step like a single-key blob store would need.
 
 const SUPABASE_URL = 'https://quomlosgvyrffvplkydc.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_qDItHcsh15cNtjDrZwdOXw_Hf38618_';
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Outbox: at a range, connectivity is often marginal, and every save above
-// is fire-and-forget straight to Supabase with no local copy — a failed
-// write used to just be gone on reload. Each upsert/delete below records
-// itself here BEFORE attempting the network call and only clears itself on
-// confirmed success, so a failed write survives reload/tab close and gets
-// retried (see flushPending, called on boot and on the 'online' event).
-//
-// The key is per-account. It used to be a single global one, which meant a
-// club device shared by two archers would replay whatever the first had
-// queued offline under whoever signed in NEXT — flushPending writes with the
-// current userId, so A's sessions landed in B's account and vanished from
-// A's.
 const PENDING_KEY = 'archery-scorecard-pending-v1';
 const pendingKey = userId => `${PENDING_KEY}:${userId}`;
 
@@ -1901,7 +1257,7 @@ function readPending(userId) {
   try { return JSON.parse(localStorage.getItem(pendingKey(userId))) || {}; } catch { return {}; }
 }
 function writePending(userId, map) {
-  try { localStorage.setItem(pendingKey(userId), JSON.stringify(map)); } catch { /* storage full/unavailable */ }
+  try { localStorage.setItem(pendingKey(userId), JSON.stringify(map)); } catch { }
 }
 function setPending(userId, kind, id, op, data) {
   const map = readPending(userId);
@@ -1914,11 +1270,6 @@ function clearPending(userId, kind, id) {
   writePending(userId, map);
 }
 
-// One-time adoption of anything left in the old un-scoped key. Whoever signs
-// in first inherits it — which is the very ambiguity the per-account key
-// exists to remove, but it only applies to writes queued before this
-// version, and dropping them on the floor would be a guaranteed loss rather
-// than a hypothetical mis-attribution.
 function adoptLegacyPending(userId) {
   try {
     const raw = localStorage.getItem(PENDING_KEY);
@@ -1926,11 +1277,8 @@ function adoptLegacyPending(userId) {
     const legacy = JSON.parse(raw) || {};
     if (Object.keys(legacy).length) writePending(userId, { ...legacy, ...readPending(userId) });
     localStorage.removeItem(PENDING_KEY);
-  } catch { /* ignore */ }
+  } catch { }
 }
-// Overlays any writes still stuck in the outbox onto freshly-loaded remote
-// data, so a device that's still offline at boot shows the last edit made
-// on it instead of quietly reverting to stale server state.
 function applyPending(userId, loaded, kind) {
   const entries = Object.values(readPending(userId)).filter(e => e.kind === kind);
   if (entries.length === 0) return loaded;
@@ -1956,12 +1304,6 @@ async function flushPending(userId) {
   }
 }
 
-// Sessions and tournaments are the same row shape in two tables (id, user_id,
-// data jsonb, updated_at) and were originally written as two identical sets of
-// load/upsert/delete functions, which is also why flushPending/applyPending
-// above needed a kind-dispatch and a normalize parameter. One factory for the
-// two real implementations collapses all of that: `kind` is the outbox key,
-// `normalize` the on-read migration for that entity, `msg` its console strings.
 function makeStore(kind, table, normalize, msg) {
   return {
     kind, normalize,
@@ -1975,8 +1317,6 @@ function makeStore(kind, table, normalize, msg) {
         return [];
       }
     },
-    // Records itself in the outbox BEFORE the network call and only clears on
-    // confirmed success — see the PENDING_KEY comment above.
     async upsert(userId, item) {
       setPending(userId, kind, item.id, 'upsert', item);
       try {
@@ -2006,20 +1346,11 @@ function makeStore(kind, table, normalize, msg) {
   };
 }
 
-// Tournaments live in their own table (same pattern as sessions) so a
-// tournament can be created, scored live, and revisited across devices
-// without touching the personal-scorecard data at all.
-// Tournaments created before the final-format feature don't have
-// finalFormat/finalStage/thirdPlaceMatch at all — treat them as the
-// 'standard' format with no bronze match, i.e. exactly how they behaved
-// before this feature existed.
 function normalizeTournament(t) {
   if (t.finalFormat) return t;
   return { ...t, finalFormat: 'standard', finalStage: t.finalStage || null, thirdPlaceMatch: t.thirdPlaceMatch || null };
 }
 
-// The only two stores. Keys here are the outbox `kind` values, so adding a
-// third entity needs nothing else: flushPending/applyPending both look it up.
 const STORES = {
   session: makeStore('session', 'sessions', normalizeSession, {
     load: 'Errore nel caricamento dei dati',
@@ -2033,7 +1364,6 @@ const STORES = {
   }),
 };
 
-// One-time offer to pull in data saved by the old browser-local demo, if any.
 const LEGACY_STORAGE_KEY = 'archery-scorecard-v1';
 const LEGACY_MIGRATION_FLAG = 'archery-scorecard-migration-done';
 
@@ -2050,10 +1380,9 @@ function findLegacyLocalSessions() {
 }
 
 function markLegacyMigrationDone() {
-  try { localStorage.setItem(LEGACY_MIGRATION_FLAG, '1'); } catch { /* ignore */ }
+  try { localStorage.setItem(LEGACY_MIGRATION_FLAG, '1'); } catch { }
 }
 
-// ---------- small UI primitives ----------
 
 function SegmentedControl({ options, value, onChange, small }) {
   return (
@@ -2100,19 +1429,8 @@ function LoadingScreen() {
   return <div className="min-h-screen flex items-center justify-center" style={{ background: T.bg, color: T.textDim }}>Caricamento…</div>;
 }
 
-// Email + password. Sign-in and sign-up deliberately send nothing: no
-// confirmation mail, no magic link, so neither can be blocked by Supabase's
-// free-tier email delivery (unreliable without custom SMTP).
-//
-// Password recovery is the one exception and it does depend on that
-// channel — it was added later, and inherited exactly the dependency the
-// rest of this screen is built to avoid. resetPasswordForEmail resolves
-// once Supabase has ACCEPTED the request, not once the mail arrives, so
-// there is nothing to check here and the confirmation below has to say so
-// rather than promise delivery. If recovery turns out to matter on a
-// competition morning, custom SMTP is the fix, not more code here.
 function AuthGate() {
-  const [mode, setMode] = useState('signin'); // 'signin' | 'signup' | 'reset'
+  const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -2126,14 +1444,7 @@ function AuthGate() {
         ? await supabase.auth.signUp({ email: email.trim(), password })
         : await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      // successful sign-in/sign-up fires onAuthStateChange in the root
-      // component, which swaps this screen out — nothing else to do here.
     } catch (err) {
-      // A request that never reached Supabase carries no HTTP status
-      // (AuthRetryableFetchError uses 0, a bare fetch failure has none).
-      // Collapsing that into "wrong password" tells an archer standing at
-      // a range with no signal to doubt credentials that are fine — on
-      // competition morning, that sends them looking for the wrong fix.
       const status = typeof err?.status === 'number' ? err.status : 0;
       if (status === 0) setError('Connessione assente. Controlla la rete e riprova.');
       else setError(mode === 'signup' ? 'Registrazione non riuscita. Riprova.' : 'Email o password errati.');
@@ -2148,9 +1459,6 @@ function AuthGate() {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin + window.location.pathname });
       if (error) throw error;
       setResetSent(true);
-      // The recovery link brings the user back with a PASSWORD_RECOVERY
-      // auth event, handled at the root component — it intercepts before
-      // the normal signed-in app to force setting a new password.
     } catch (err) {
       setError('Invio non riuscito. Controlla l\'indirizzo email e riprova.');
     } finally {
@@ -2227,12 +1535,6 @@ function AuthGate() {
   );
 }
 
-// Landing screen after a password-recovery email link — supabase.auth
-// fires a PASSWORD_RECOVERY event with a valid (recovery) session, but the
-// user hasn't actually chosen a new password yet. Intercepting here at the
-// root, instead of just letting the recovery session log them straight
-// into the app, is what makes "forgot password" actually resolve losing
-// access instead of just resending the same unusable credential.
 function SetNewPasswordScreen({ onDone }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -2272,13 +1574,7 @@ function SetNewPasswordScreen({ onDone }) {
   );
 }
 
-// ---------- target face ----------
 
-// Center offsets (in FACE_R=100 units) for each spot of a multi-spot face,
-// arranged the way a real WA/Vegas triple sheet is printed: a vertical
-// column, or a triangle with one spot at the apex and two along the base.
-// A small gap beyond edge-to-edge spacing (2*FACE_R apart) keeps adjacent
-// spots visually separated instead of touching.
 function spotOffsets(spotLayout) {
   const gap = 16;
   const step = FACE_R * 2 + gap;
@@ -2290,9 +1586,6 @@ function spotOffsets(spotLayout) {
   return [{ x: 0, y: 0 }];
 }
 
-// Renders one spot's rings + arrow marks + group overlay, already inside
-// whatever <g transform> positions it — shared between the single-spot and
-// multi-spot layouts so there's exactly one place that draws a target.
 function SpotRings({ ringClass, centroid, groupRadius, points, dense }) {
   const { specs, xOuter, minRing } = ringGeometry(ringClass);
   return (
@@ -2305,9 +1598,6 @@ function SpotRings({ ringClass, centroid, groupRadius, points, dense }) {
       })}
       <circle cx={0} cy={0} r={xOuter} fill="none" stroke="rgba(15,13,8,0.55)" strokeWidth={0.6} />
 
-      {/* Group trace + crosshair render BEHIND the arrow marks on purpose — at
-          high zoom on a tight group, the crosshair must never hide the very
-          arrows it's summarizing. */}
       {centroid && (
         <g>
           {groupRadius != null && (
@@ -2336,20 +1626,10 @@ function SpotRings({ ringClass, centroid, groupRadius, points, dense }) {
   );
 }
 
-// `spotLayout` beyond 'single' (the default) renders 2-3 independent mini
-// faces instead of one — a real WA/Vegas triple sheet. `onTap` is always
-// `(spotIdx, x, y)`; single-spot callers just get spotIdx 0 every time.
-// On a multi-spot face `zoomSpot` picks which spot the zoom crops around
-// (the whole sheet has no single "middle" worth magnifying), so the caller
-// drives it from whichever spot is being shot.
 function TargetFace({ faceCm, ringClass = 'full', spotLayout = 'single', zoom = 1, zoomSpot = 0, interactive = false, onTap, points = [], centroid = null, dense = false }) {
   const svgRef = useRef(null);
   const isMulti = spotLayout !== 'single';
   const offsets = spotOffsets(spotLayout);
-  // `centroid` may be one group (single-spot, or one shared reading) or an
-  // array indexed by spot. Each spot is aimed at separately, so drawing one
-  // pooled crosshair across all three would show every spot a group that
-  // none of them actually shot.
   const centroidFor = (i) => (Array.isArray(centroid) ? centroid[i] || null : centroid);
   const spotRadiusCm = spotFaceCm(faceCm, spotLayout) / 2;
   const groupRadiusFor = (c) => (c && c.maxRadiusCm != null && c.maxRadiusCm > 0
@@ -2362,12 +1642,6 @@ function TargetFace({ faceCm, ringClass = 'full', spotLayout = 'single', zoom = 
     const xs = offsets.map(o => o.x), ys = offsets.map(o => o.y);
     const minX = Math.min(...xs) - spotR, maxX = Math.max(...xs) + spotR;
     const minY = Math.min(...ys) - spotR, maxY = Math.max(...ys) + spotR;
-    // The viewport is square and preserveAspectRatio letterboxes, so what's
-    // actually visible is the sheet's longer side — that's the extent zoom
-    // divides, keeping "2×" the same linear magnification it means for a
-    // single face. At 1× the whole sheet stays framed; past that the crop
-    // recenters on the chosen spot, since a triple sheet's midpoint is
-    // empty paper on a vertical layout and not on any spot at all.
     const base = Math.max(maxX - minX, maxY - minY) / 2;
     const half = base / zoom;
     const focus = zoom > 1
@@ -2375,11 +1649,6 @@ function TargetFace({ faceCm, ringClass = 'full', spotLayout = 'single', zoom = 
       : { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
     vbX = focus.x - half; vbY = focus.y - half; vbW = half * 2; vbH = half * 2;
   } else {
-    // Zoom always crops around the target's true center (the bullseye), not
-    // wherever the current group happens to be — a zoomed-in view should show
-    // "the middle of the target," which is what a scorer expects the crop to
-    // mean, even if that means a group that's drifted off-center runs closer
-    // to the edge of the zoomed crop.
     const margin = interactive && zoom === 1 ? 15 : 0;
     const half = FACE_R / zoom + margin;
     vbX = -half; vbY = -half; vbW = half * 2; vbH = half * 2;
@@ -2419,10 +1688,6 @@ function TargetFace({ faceCm, ringClass = 'full', spotLayout = 'single', zoom = 
   );
 }
 
-// The written half of a group reading: where it sits, how wide, which way
-// it scatters. Descriptive by design — the offset doubles as the size of
-// the correction that would centre the group, but what to change to get
-// there (sight, anchor, stance, spine, wind) is not in this data.
 function sightAdviceText(advice, stats) {
   if (!advice) return null;
   switch (advice.verdict) {
@@ -2444,9 +1709,6 @@ function sightAdviceText(advice, stats) {
 function GroupReadout({ shape, advice, round, arrows }) {
   const stats = shape ? shape.stats : null;
   const positioned = useMemo(() => (arrows || []).filter(a => a.x != null && a.y != null), [arrows]);
-  // The offset in points, which is the currency the decision is actually
-  // made in: a centimetre of offset on a 122cm face and on a Vegas spot are
-  // not the same mistake, and only this converts them.
   const model = useMemo(
     () => (stats && stats.count >= SIGHT_MIN_ARROWS && round ? pointsBreakdown(stats, round) : null),
     [stats, round]);
@@ -2455,9 +1717,6 @@ function GroupReadout({ shape, advice, round, arrows }) {
   const { offsetCm, offCentre, headline, axis } = shape;
   const adviceText = sightAdviceText(advice, stats);
   const mrad = round ? angularDispersionMrad(stats, round.distanceM) : null;
-  // Printed next to the model so a bad fit is visible instead of implied.
-  // The model assumes a normal group; a session with flyers in it will show
-  // the two numbers pulling apart, which is information, not an error.
   const actual = positioned.length
     ? positioned.reduce((s, a) => s + a.score, 0) / positioned.length
     : null;
@@ -2467,9 +1726,6 @@ function GroupReadout({ shape, advice, round, arrows }) {
       <div>
         {offCentre
           ? `Scarto ${describeBias(stats.cxCm, stats.cyCm)}${
-              // The combined figure only says something new when the offset
-              // has two components — on a purely sideways or purely vertical
-              // one it just repeats the number describeBias already gave.
               Math.abs(stats.cxCm) >= 0.3 && Math.abs(stats.cyCm) >= 0.3
                 ? ` (${offsetCm.toFixed(1)} cm in totale)` : ''}`
           : 'Centro entro il margine di errore'}
@@ -2490,10 +1746,6 @@ function GroupReadout({ shape, advice, round, arrows }) {
           Modello {model.expected.toFixed(2)} · reale {actual.toFixed(2)} punti a freccia
         </div>
       )}
-      {/* Only when setting the thrown arrows aside actually changes the
-          reading. On a 60-arrow group a single arrow just past 3 sigma
-          moves the mean by less than the printed decimal, and "il nucleo
-          misura 2.0 cm invece di 2.0" is a sentence that says nothing. */}
       {flyers && flyers.coreStats && stats.meanRadiusCm - flyers.coreStats.meanRadiusCm >= 0.05 && (
         <div style={{ color: T.textFaint }}>
           {flyers.flyers.length} frecc{flyers.flyers.length === 1 ? 'ia' : 'e'} fuori gruppo: senza
@@ -2508,10 +1760,6 @@ function GroupReadout({ shape, advice, round, arrows }) {
   );
 }
 
-// One target per spot, each with its own arrows, its own group overlay and
-// its own reading — plus, when the spots genuinely disagree, the one line a
-// pooled group can never produce. Renders a single face for a single-spot
-// round, so both kinds of round go through the same path.
 function GroupAnalysis({ round, arrows, dense = true }) {
   const layout = roundSpotLayout(round);
   const isMulti = layout !== 'single';
@@ -2527,10 +1775,6 @@ function GroupAnalysis({ round, arrows, dense = true }) {
             {isMulti && (
               <div className="text-xs font-semibold uppercase tracking-wide flex items-baseline gap-2" style={{ color: T.textFaint }}>
                 <span>Spot {spot + 1}</span>
-                {/* Per-spot SCORE, not just per-spot geometry: the spots are
-                    scored the same and a spot that quietly averages half a
-                    point below the others is the plainest possible statement
-                    of the same thing the group offsets are hinting at. */}
                 {spotArrows.length > 0 && (
                   <span style={{ color: T.textDim }}>
                     media {(spotArrows.reduce((s, a) => s + a.score, 0) / spotArrows.length).toFixed(2)} su {spotArrows.length}
@@ -2556,14 +1800,6 @@ function GroupAnalysis({ round, arrows, dense = true }) {
   );
 }
 
-// The keys this round's face can actually award. On a 40cm triple the
-// lowest printed ring is the six — FITARCO Libro 2 art. 7.2.2.1, on the
-// triples: "la bassa zona di punteggio è pertanto il sei (Azzurro)" — so a
-// 5 there is not a poor arrow, it is an arrow that cannot exist, and a
-// keypad accepting one records a score no judge could award. Tapping the
-// face has always refused those; the keypad went on offering them.
-// Without a round (tournament match scoring, which stores no ring class)
-// the full layout stands, exactly as before.
 function keypadKeysFor(round) {
   const { minRing } = ringGeometry(round ? roundRingClass(round) : 'full');
   return KEYPAD_LAYOUT.filter(k => k.score === 0 || k.score >= minRing);
@@ -2621,18 +1857,9 @@ function EndChips({ end, arrowsPerEnd }) {
   );
 }
 
-// ---------- session metadata editor ----------
 
 const BOW_TYPE_OPTIONS_WITH_NONE = [{ id: 'none', label: 'Non specificato' }, ...BOW_TYPES];
 
-// Shifts startedAt (and completedAt, if set) to a new calendar date while
-// preserving each timestamp's time-of-day and the gap between the two —
-// editing the date of a past session shouldn't invent a shooting time.
-// yyyy-mm-dd in the LOCAL timezone, for <input type="date">. Slicing the
-// ISO string instead gives the UTC date, which for a session started just
-// after midnight local time is the previous day — the picker would then
-// disagree with the date shown everywhere else (formatDateFull and friends
-// all render locally), and touching it would silently shift the session.
 function localDateInputValue(iso) {
   const d = new Date(iso);
   const pad = n => String(n).padStart(2, '0');
@@ -2698,9 +1925,6 @@ function ChipSelect({ label, options, value, onChange, multi = false }) {
               border: `1px solid ${isActive(o.id) ? T.gold : T.border}`,
               color: isActive(o.id) ? T.gold : T.textDim,
             }}>
-            {/* Multi-select rows get a checkbox glyph so they read as
-                "toggle any of these" at a glance, distinct from the plain
-                pill used for single-choice rows (choose exactly one). */}
             {multi && (
               <span className="w-3 h-3 rounded-[3px] flex items-center justify-center shrink-0"
                 style={{ border: `1.5px solid ${isActive(o.id) ? T.gold : T.textFaint}`, background: isActive(o.id) ? T.gold : 'transparent' }}>
@@ -2721,9 +1945,6 @@ function ConditionsEditor({ session, onUpdate }) {
   function patch(fields) {
     onUpdate(s => ({ ...s, conditions: { ...(s.conditions || emptyConditions()), ...fields } }));
   }
-  // Switching environment clears the answers that no longer apply, so a
-  // session mislabelled outdoor and then corrected doesn't keep a wind
-  // reading nobody could have taken in a hall.
   function setEnvironment(next) {
     if (!next || next === env) return;
     const keptTags = (conditions.tags || []).filter(
@@ -2752,7 +1973,6 @@ function ConditionsEditor({ session, onUpdate }) {
   );
 }
 
-// ---------- shooting screen ----------
 
 function StatsBar({ total, avg, projected, pace, hasPb }) {
   const paceColor = pace == null ? T.textDim : pace > 0 ? T.ahead : pace < 0 ? T.behind : T.textDim;
@@ -2767,8 +1987,6 @@ function StatsBar({ total, avg, projected, pace, hasPb }) {
   );
 }
 
-// Small card rendering sessionInsight()'s 1-2 sentences. Returns null (no
-// empty card) if there's nothing to say yet.
 function InsightCard({ sentences }) {
   if (!sentences.length) return null;
   return (
@@ -2829,29 +2047,11 @@ function SessionSummary({ session, sessions, onExit, onUpdate }) {
 
 function ShootingScreen({ session, sessions, onUpdate, onExit }) {
   const [mode, setMode] = useState('face');
-  // Opens at whatever zoom makes this face's 10-ring as tappable as a
-  // recurve face is at 1× — see defaultZoomFor. Re-derived when the stage
-  // changes, since a multi-distance round can move between faces that need
-  // very different zoom (and a level the previous face offered, like 8×,
-  // may not exist on the next one).
   const [noteOpen, setNoteOpen] = useState(false);
-  // The end currently being shot is buffered locally, not written into
-  // session state arrow-by-arrow — there's no telling what the last arrow
-  // of an end actually was from the target face alone (colors are close,
-  // chips are small), so the whole end needs a confirm step before it
-  // locks in and the screen moves on to the next one. See confirmEnd().
   const [pending, setPending] = useState([]);
-  // Which spot (0..spotCount-1) the next arrow goes to on a multi-spot
-  // face — drives the keypad-mode spot selector and the miss button's
-  // target. Auto-follows nextOpenSpot (see the effect below) so it always
-  // starts pointed at an open spot, but a manual pick in between two fills
-  // sticks until the next arrow actually lands.
   const [activeSpot, setActiveSpot] = useState(0);
 
   const isComplete = session.status === 'completed';
-  // A session closed early is finished too — it just isn't complete.
-  // Everything that asks "can I still shoot this?" keys off isFinished;
-  // only the header label distinguishes the two.
   const isFinished = isComplete || session.status === 'partial';
   const stageIdx = activeStageIndex(session);
   const stage = session.stages[stageIdx];
@@ -2864,11 +2064,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
   const roundKey = roundShapeKey(round);
   useEffect(() => { setZoom(defaultZoomFor(round)); }, [roundKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const endIdx = currentEndIndex(stage);
-  // stage.ends[endIdx] only gains arrows once confirmEnd() commits them —
-  // except when it's been reopened by undoing back into an already-scored
-  // end (see handleUndo), in which case it can already hold some confirmed
-  // arrows. Either way, `pending` is what's still unconfirmed on top of
-  // whatever's already there, so the display view is the two concatenated.
   const currentEnd = useMemo(
     () => ({ ...stage.ends[endIdx], arrows: [...stage.ends[endIdx].arrows, ...pending] }),
     [stage, endIdx, pending]);
@@ -2878,9 +2073,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
   const ghostArrows = useMemo(() => displayStage.ends.slice(0, endIdx).flatMap(e => e.arrows), [displayStage, endIdx]);
   const endReady = currentEnd.arrows.length >= round.arrowsPerEnd;
 
-  // One arrow per spot per end on a multi-spot face — a real rule, not a
-  // UI convenience, so it's enforced here rather than left to arrowsPerEnd
-  // alone (which only caps the *count*, not which spots it's spread over).
   const filledSpots = useMemo(() => new Set(currentEnd.arrows.map(a => a.spot || 0)), [currentEnd]);
   const nextOpenSpot = useMemo(() => {
     for (let i = 0; i < spotCount(spotLayout); i++) if (!filledSpots.has(i)) return i;
@@ -2888,11 +2080,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
   }, [filledSpots, spotLayout]);
   useEffect(() => { setActiveSpot(nextOpenSpot); }, [nextOpenSpot]);
 
-  // Stats are scoped to the stage currently being shot, since that's what a
-  // personal best is scoped to — the session-wide total (shown separately
-  // for multi-stage rounds) would mix distances into a meaningless number.
-  // Computed off displayStage so they update live as arrows are entered,
-  // even though nothing is actually saved until the end is confirmed.
   const total = totalScore(displayStage);
   const shot = arrowsShotCount(displayStage);
   const avg = shot ? total / shot : 0;
@@ -2909,10 +2096,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
     const withArrows = displayStage.ends.filter(e => e.arrows.length > 0);
     return withArrows.slice(-3).flatMap(e => e.arrows);
   }, [displayStage]);
-  // Per spot, not pooled — on a triple face each spot is aimed at
-  // separately, so one shared crosshair drawn over all three would show
-  // every spot a group none of them shot. For a single-spot round this is
-  // a one-element array and behaves exactly as before.
   const perSpot3 = useMemo(() => groupStatsBySpot(round, last3), [round, last3]);
   const spotShapes3 = useMemo(() => perSpot3.map(p => describeGroupShape(p.stats, round)), [perSpot3, round]);
   const centroids3 = isMultiSpot ? perSpot3.map(p => p.stats) : perSpot3[0].stats;
@@ -2921,7 +2104,7 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
 
   function handleAddArrow(score, isX, x, y, spot = 0) {
     if (isFinished || endReady) return;
-    if (isMultiSpot && filledSpots.has(spot)) return; // that spot already has its one arrow this end
+    if (isMultiSpot && filledSpots.has(spot)) return;
     setPending(p => [...p, { score, isX, x: x ?? null, y: y ?? null, ...(isMultiSpot ? { spot } : {}) }]);
   }
 
@@ -2931,9 +2114,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
     handleAddArrow(r.score, r.isX, x, y, spotIdx);
   }
 
-  // Undo pops the still-unconfirmed end first — nothing saved yet, so
-  // that's a free local edit. Once there's nothing pending, it falls
-  // through to reopening the last *confirmed* end, same as before.
   function handleUndo() {
     if (pending.length > 0) { setPending(p => p.slice(0, -1)); return; }
     onUpdate(s => sessionUndoLastArrow(s));
@@ -2978,10 +2158,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
           )}
           <StatsBar total={total} avg={avg} projected={projected} pace={pace} hasPb={!!pb} />
 
-          {/* Wraps rather than overflowing: the mode control plus a four-step
-              zoom ladder (compound faces get 8×) is wider than a narrow
-              phone, and without wrapping the excess pushed the whole page
-              into a horizontal scroll instead of moving to a second line. */}
           <div className="px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
             <SegmentedControl options={[{ id: 'face', label: 'Bersaglio' }, { id: 'keypad', label: 'Tastierino' }]} value={mode} onChange={setMode} />
             {mode === 'face' && (
@@ -2989,11 +2165,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
             )}
           </div>
 
-          {/* Which spot the zoom is pointed at. Only meaningful once zoomed
-              in — at 1× the whole sheet is framed and there's nothing to
-              aim — so it appears with the zoom rather than sitting inert.
-              Shares `activeSpot` with the keypad's spot selector, so the
-              view follows along to the next open spot as the end fills. */}
           {mode === 'face' && isMultiSpot && zoom > 1 && (
             <div className="px-4 pt-3 flex items-center gap-2">
               <span className="text-xs shrink-0" style={{ color: T.textDim }}>Zoom su</span>
@@ -3096,7 +2267,6 @@ function ShootingScreen({ session, sessions, onUpdate, onExit }) {
   );
 }
 
-// ---------- new session ----------
 
 function Stepper({ label, value, onChange, min, max, step }) {
   return (
@@ -3111,13 +2281,9 @@ function Stepper({ label, value, onChange, min, max, step }) {
   );
 }
 
-// Bow before round: which faces are the right ones is a fact about the bow,
-// so asking for the bow first is what lets the round list be an answer
-// rather than a catalogue.
 const NEW_SESSION_STEPS = ['type', 'bow', 'round', 'details'];
 const NEW_SESSION_TITLES = { type: 'Che tipo di sessione?', bow: 'Con che arco?', round: 'Che prova?', details: 'Ultimi dettagli' };
 
-// Short one-line summary shown under a round's name in the picker.
 function roundSummary(r) {
   if (r.editable) return 'Scegli distanza, bersaglio, frecce e volée — puoi aggiungere più tappe';
   if (r.stages.length > 1) return `${r.stages.length} tappe · ${r.stages.map(s => s.distanceM).join('/')} m`;
@@ -3131,9 +2297,6 @@ function NewSessionScreen({ onCreate, onCancel }) {
   const [sessionType, setSessionType] = useState('allenamento');
   const [selectedId, setSelectedId] = useState(null);
   const [bowType, setBowType] = useState(null);
-  // Editable rounds keep a local list of stages (starts as a copy of the
-  // preset's own stages — one, for "Personalizzata" — and can grow via
-  // "+ Aggiungi tappa" for a multi-distance round like WA1440).
   const [free, setFree] = useState(() => customDef.stages.map(s => ({ ...s })));
   const [location, setLocation] = useState('');
   const [note, setNote] = useState('');
@@ -3142,9 +2305,6 @@ function NewSessionScreen({ onCreate, onCancel }) {
   const selected = ROUND_TYPES.find(r => r.id === selectedId);
   const effective = selected && selected.editable ? { ...selected, stages: free } : selected;
   const { suited, others } = useMemo(() => roundsForBow(bowType), [bowType]);
-  // Going back to change the bow can leave the already-picked round on the
-  // wrong side of the disclosure. Rather than dropping the choice, open the
-  // section holding it so the tick is never hidden behind a closed panel.
   const othersOpen = showOtherRounds || (!!selected && !roundSuitsBow(selected, bowType));
 
   function renderRoundGroups(groups) {
@@ -3174,8 +2334,6 @@ function NewSessionScreen({ onCreate, onCancel }) {
 
   function chooseType(id) {
     setSessionType(id);
-    // Gara sociale rounds are usually made up on the spot, so land directly
-    // on the custom distance/face picker instead of the fixed presets.
     if (id === 'sociale') setSelectedId('custom');
     setStep('bow');
   }
@@ -3184,8 +2342,6 @@ function NewSessionScreen({ onCreate, onCancel }) {
     setSelectedId(id);
     const r = ROUND_TYPES.find(x => x.id === id);
     if (!r.editable) setStep('details');
-    // editable (custom) rounds stay on this step so the steppers are visible;
-    // advancing happens via the explicit "Continua" button below.
   }
 
   function chooseBow(id) {
@@ -3318,22 +2474,9 @@ function NewSessionScreen({ onCreate, onCancel }) {
   );
 }
 
-// ---------- history / analysis ----------
 
-// Accepts the same JSON shape produced by exportJson ({ sessions: [...] })
-// or a bare array of sessions. Imported sessions overwrite existing ones
-// with the same id (so re-importing an updated file is safe) and are
-// otherwise added.
-// Import is a trust boundary: whatever comes out of the file picker gets
-// upserted to Supabase BEFORE anything renders it, so a wrong file used to
-// persist and then crash every render of Storico
-// (flattenArrows -> stage.ends.flatMap on an undefined `ends`), leaving the
-// account broken until the rows were deleted server-side. Checking the
-// shape first turns that into a message. Deliberately structural only — it
-// asks "can the app read this?", not "are these scores plausible".
 function isImportableSession(s) {
   if (!s || typeof s !== 'object' || typeof s.id !== 'string') return false;
-  // Pre-v1.4 files carry a flat round+ends; normalizeSession wraps those.
   const stages = s.stages || (s.round && s.ends ? [{ round: s.round, ends: s.ends }] : null);
   if (!Array.isArray(stages) || stages.length === 0) return false;
   return stages.every(st =>
@@ -3391,10 +2534,6 @@ function ImportButton({ onImport }) {
   );
 }
 
-// A horizontally-scrolling chip row has no visual cue that more chips sit
-// off-screen once it overflows — a standing edge fade signals it without
-// tracking scroll position in JS. Harmless when the row already fits: the
-// mask only ever bites into space that's off-screen or already empty.
 function ScrollFadeRow({ children }) {
   return (
     <div className="flex gap-2 overflow-x-auto pb-1"
@@ -3423,12 +2562,6 @@ function ChartCard({ title, subtitle, children, tall = false }) {
         <div className="text-sm font-semibold" style={{ color: T.textDim }}>{title}</div>
         {subtitle && <div className="text-xs" style={{ color: T.textFaint }}>{subtitle}</div>}
       </div>
-      {/* overflow-x-clip is a backstop, not the fix: tooltip width is
-          capped at the source (TOOLTIP_STYLE). It's here so that no future
-          chart can make the whole page scroll sideways on a phone the way
-          the angular-dispersion tooltip did. `clip` rather than `hidden`
-          because hidden would make this a scroll container and break
-          sticky positioning; clip leaves the vertical axis visible. */}
       <div className={`overflow-x-clip ${tall ? 'h-48' : 'h-40'}`}>{children}</div>
     </div>
   );
@@ -3480,8 +2613,6 @@ function SessionRow({ session, onOpen, onDelete }) {
   );
 }
 
-// Compact "3/6" progress badge, prefixed with the stage number for
-// multi-stage sessions ("2.3/6").
 function sessionProgressBadge(session) {
   const idx = activeStageIndex(session);
   const stage = session.stages[idx];
@@ -3490,15 +2621,10 @@ function sessionProgressBadge(session) {
 }
 
 function StoricoScreen({ sessions, onOpen, onResume, onDelete, onImport, onSignOut }) {
-  const [filterId, setFilterId] = useState('all'); // 'all' or a round-shape key from roundShapeKey()
+  const [filterId, setFilterId] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [bowFilter, setBowFilter] = useState('all');
 
-  // Type/bow are session-level filters; round is a STAGE-shape filter — a
-  // multi-stage session can have some stages match and others not, so it
-  // can't be filtered at the session level. Round-filter chips are built
-  // from every distinct shape actually shot (not the static preset list),
-  // since custom/multi-stage rounds aren't enumerable in advance.
   const typeAndBowFiltered = sessions.filter(s =>
     (typeFilter === 'all' || (s.sessionType || 'allenamento') === typeFilter) &&
     (bowFilter === 'all' || s.bowType === bowFilter));
@@ -3571,24 +2697,11 @@ function StoricoScreen({ sessions, onOpen, onResume, onDelete, onImport, onSignO
   );
 }
 
-// Groups distinct stage shapes into a stable key for the round filter — a
-// custom/multi-stage round's shape isn't a fixed preset id, so the filter
-// list is built from what's actually been shot. Distance + face only (see
-// sameRound()) — how a round was chunked into ends doesn't change what
-// round it is.
 function roundShapeKey(round) { return `${round.distanceM}|${round.faceCm}|${roundSpotLayout(round)}|${roundRingClass(round)}`; }
 
-// The single-stage preset this shape matches, or null if it doesn't match
-// any recognized archetype exactly.
 function matchedPreset(round) {
   const candidates = ROUND_TYPES.filter(r => r.stages.length === 1 && sameRound(r.stages[0], round));
   if (!candidates.length) return null;
-  // Vegas and the 20-end triangular triple share distance, face, spot
-  // layout and ring class, and differ only in how long the round is —
-  // which sameRound ignores on purpose (see there: chunking and length
-  // aren't what makes a round a different round for grouping). For a
-  // *name*, though, length is exactly what separates them, so prefer a
-  // preset whose arrow count also matches before falling back.
   const arrows = round.arrowsPerEnd * round.ends;
   return candidates.find(r => r.stages[0].arrowsPerEnd * r.stages[0].ends === arrows) || candidates[0];
 }
@@ -3599,9 +2712,6 @@ function roundShapeLabel(round) {
   return `${round.distanceM}m · ${round.faceCm}cm`;
 }
 
-// A row for one stage-entry — used when Storico is filtered to a specific
-// round shape, so a WA1440's 70m stage shows up (and scores) on its own,
-// separate from the session's grand total.
 function StageEntryRow({ entry, onOpen }) {
   const isDone = entry.status === 'completed';
   const isPartial = entry.status === 'partial';
@@ -3629,26 +2739,10 @@ function StageEntryRow({ entry, onOpen }) {
   );
 }
 
-// ---------- statistiche ----------
 
 const RING_GROUP_LABELS = { gold: 'Oro', red: 'Rosso', blue: 'Blu', black: 'Nero', white: 'Bianco', miss: 'Errore' };
 const RING_GROUP_ORDER = ['gold', 'red', 'blue', 'black', 'white', 'miss'];
 
-// Percentage of every arrow ever shot landing in each ring-colour group —
-// derived straight from score via ringGroupForScore, so it works for
-// keypad-entered arrows too (no x/y position needed).
-//
-// That makes the chart WORK for both input methods; it does not make the
-// two methods equivalent, and this pools them. A keypad arrow carries the
-// score that was called on the target face, line-cutters rounded up as
-// FITARCO/WA require. A face-tapped arrow is scored by scoreFromRadiusUnits
-// from the tap alone, which models the arrow as a dimensionless point and
-// so can only ever round DOWN at a ring boundary. Face-tapped rounds
-// therefore read very slightly low against keypad rounds, and a trend line
-// here can move because the input method changed rather than the shooting.
-// Not corrected on purpose: applying a shaft width now would silently
-// rescore future sessions against every past one, which is the same
-// discontinuity by another route.
 function hitRateByColor(entries) {
   const counts = {};
   RING_GROUP_ORDER.forEach(k => (counts[k] = 0));
@@ -3665,10 +2759,6 @@ function hitRateByColor(entries) {
   }));
 }
 
-// Same ring-color breakdown as hitRateByColor(), but one row per session
-// (chronological) instead of one aggregate snapshot — the trend
-// counterpart, for a 100%-stacked area chart showing how the color mix
-// shifts over time rather than just where it stands today.
 function colorTrendByShape(completedList) {
   return completedList
     .slice()
@@ -3685,22 +2775,6 @@ function colorTrendByShape(completedList) {
     });
 }
 
-// One row per distinct round shape ever shot: personal best, average, and
-// how many times — the cumulative counterpart to Storico's per-round PB tile.
-// Both best and avg are per-arrow (not raw totals): roundShapeKey() groups
-// by distance+face only, so a group can mix sessions with different arrow
-// counts (e.g. a 72-arrow Targa 70m and a 36-arrow WA1440 stage), and
-// comparing raw totals would simply reward whichever had more arrows.
-//
-// Per-arrow removes that, but it does NOT make the two lengths equivalent,
-// and this used to claim it did. Points per arrow is only length-independent
-// if fatigue isn't real — and this app charts fatigue as a feature
-// (endRangeStats, and sessionInsight's "calo nella seconda parte"), so by
-// its own account a 72-arrow average has more of its arrows in the tired
-// half. `mixedLengths` marks a group where that caveat is live, so the
-// number is read with it rather than instead of it. findPersonalBest takes
-// the stricter line and won't cross lengths at all, because pace compares
-// the two cumulative curves arrow by arrow.
 function bestByShape(entries) {
   const map = new Map();
   entries.forEach(e => {
@@ -3712,9 +2786,6 @@ function bestByShape(entries) {
     .map(({ round, entries: es }) => {
       const totalArrows = es.reduce((s, e) => s + arrowsShotCount(e), 0);
       const totalPoints = es.reduce((s, e) => s + totalScore(e), 0);
-      // The average is arrow-weighted over everything that counts, but the
-      // "best" is a record and only a round shot end to end can hold one —
-      // otherwise a good half-round outranks every full one.
       const rankable = es.filter(entryIsRankable);
       return {
         round,
@@ -3727,15 +2798,8 @@ function bestByShape(entries) {
     .sort((a, b) => b.round.distanceM - a.round.distanceM || b.round.faceCm - a.round.faceCm);
 }
 
-// Below this many positioned arrows a round shape doesn't get an angular
-// bar — the whole point of the chart is comparing shapes against each
-// other, and a bar built on a handful of arrows invites a comparison the
-// data can't support.
 const ANGULAR_MIN_ARROWS = 30;
 
-// Angular dispersion per round shape: the one figure in the app that's
-// comparable ACROSS distances and face sizes. Arrow-weighted and per spot,
-// like everything else.
 function angularByShape(entries) {
   const map = new Map();
   entries.forEach(e => {
@@ -3755,15 +2819,6 @@ function angularByShape(entries) {
     .sort((a, b) => a.mrad - b.mrad);
 }
 
-// The archer's own competition record, pulled out of the tournaments they
-// organized. Matches record every arrow individually, so this is real
-// arrow-level data that until now lived only inside the bracket screens and
-// never reached the statistics tab at all.
-//
-// Identification is by the email the organizer recorded against a
-// participant (the same one that lets a participant self-score from the
-// public link) — the only link that exists between an account and a name in
-// a bracket. No email, no record: nothing here guesses from names.
 function ownMatchRecord(tournaments, email) {
   const key = (email || '').trim().toLowerCase();
   if (!key) return null;
@@ -3773,7 +2828,6 @@ function ownMatchRecord(tournaments, email) {
     const me = (t.participants || []).find(p => (p.email || '').trim().toLowerCase() === key);
     if (!me) return;
     flatMatchRefs(t).forEach(ref => {
-      // threeFinal has three sides and its own shape — see matchRefHasParticipant.
       if (ref.kind === 'threeFinal') return;
       const resolved = resolveMatchRef(t, ref);
       const m = resolved && resolved.match;
@@ -3799,9 +2853,6 @@ function ownMatchRecord(tournaments, email) {
 }
 
 function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
-  // "Counts for stats" rather than "completed": a session closed early
-  // still shot real arrows, and every figure on this screen is
-  // arrow-weighted. Records are held back separately — see entryIsRankable.
   const completedSessions = useMemo(() => sessions.filter(sessionCountsForStats), [sessions]);
   const entries = useMemo(() => stageEntries(completedSessions).filter(entryCountsForStats), [completedSessions]);
 
@@ -3821,11 +2872,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
     return counts;
   }, [completedSessions]);
 
-  // Defaults to whichever round shape was most recently completed, so the
-  // scoped section below always opens on something relevant instead of an
-  // empty "pick one" state. Lazy initializer: only needs to run once, since
-  // `entries` at mount time is what a first-time visitor sees regardless of
-  // later data changes (re-selecting explicitly is what chip taps are for).
   const [filterId, setFilterId] = useState(() => {
     if (!entries.length) return null;
     const latest = entries.reduce((a, b) => (new Date(b.completedAt) > new Date(a.completedAt) ? b : a));
@@ -3844,21 +2890,12 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
   const matchingEntries = filterId ? allEntries.filter(e => roundShapeKey(e.round) === filterId) : [];
   const completed = matchingEntries.filter(entryCountsForStats);
 
-  // Per-arrow average throughout, not raw totals — roundShapeKey() groups
-  // by distance+face only, so a group can mix sessions with different
-  // arrow counts (e.g. 72-arrow Targa 70m alongside a 36-arrow WA1440
-  // stage); comparing raw totals would unfairly favor whichever had more
-  // arrows.
   const entryAvg = e => totalScore(e) / arrowsShotCount(e);
   const trendBands = useMemo(() => avgTrendWithBands(completed), [completed]);
   const trendCall = useMemo(() => trendVerdict(trendBands), [trendBands]);
   const consistency = useMemo(() => consistencyTrend(completed), [completed]);
   const xTrend = useMemo(() => (filterId ? xRateTrend(completed) : []), [completed, filterId]);
   const positions = useMemo(() => (filterId ? arrowPositionStats(completed) : { rows: [], firstArrow: null }), [completed, filterId]);
-  // Deliberately ignores the tipo chip — contrasting gara with allenamento
-  // is impossible once one of the two has been filtered away — but keeps
-  // the round shape and the bow, which are what make the two comparable at
-  // all.
   const contrast = useMemo(() => {
     if (!filterId) return null;
     const scoped = stageEntries(sessions).filter(e =>
@@ -3878,15 +2915,9 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
   const colorTrend = useMemo(() => (filterId ? colorTrendByShape(completed) : []), [completed, filterId]);
   const endRange = useMemo(() => (filterId ? endRangeStats(completed) : []), [completed, filterId]);
   const allArrows = useMemo(() => completed.flatMap(e => flattenArrows(e)), [completed]);
-  // Just a gate on "is there anything positioned to draw" — the analysis
-  // itself is per spot inside GroupAnalysis, and pooling here to decide
-  // whether to render it would have been the same mistake one level up.
   const hasPositions = useMemo(() => !!activeShape && allArrows.some(a => a.x != null), [allArrows, activeShape]);
   const dispersion = useMemo(() => (filterId ? dispersionTrend(completed) : []), [completed, filterId]);
   const distribution = useMemo(() => (filterId ? scoreDistribution(completed) : []), [completed, filterId]);
-  // A round shape can have been shot in both environments — 18m indoors all
-  // winter, 18m on the field in summer — so a dimension is offered when ANY
-  // session in scope could answer it, rather than guessed from the shape.
   const conditionDims = useMemo(() => {
     const envs = new Set(completed.map(entryEnvironment));
     if (!envs.size) return conditionDimensionsFor('outdoor');
@@ -3926,9 +2957,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
         </div>
       </div>
 
-      {/* Volume. Not scoped to a round shape on purpose: how much you shoot
-          is a property of the training week, not of one prova, and mixing
-          18m and 70m arrows in the same bar is exactly right for it. */}
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between gap-2">
           <div className="text-sm font-semibold" style={{ color: T.textDim }}>Carico di allenamento</div>
@@ -3954,9 +2982,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
         </ChartCard>
       </div>
 
-      {/* The only cross-round figure in the app. Scores can't be compared
-          between 18m and 70m and neither can centimetres; the angle the
-          group subtends can. */}
       {angular.length >= 2 && (
         <ChartCard title="Dispersione angolare per prova (mrad)" subtitle="Ampiezza del gruppo rapportata alla distanza: confrontabile tra prove diverse, più basso è meglio">
           <ResponsiveContainer width="100%" height="100%">
@@ -3972,10 +2997,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
         </ChartCard>
       )}
 
-      {/* Match arrows have always been recorded one by one inside the
-          brackets and never counted anywhere. They still don't mix into the
-          round-shape statistics — a set match isn't a round — but they're
-          no longer invisible. */}
       {matchRecord && (
         <div className="rounded-2xl p-4 flex flex-col gap-1" style={{ background: T.surface, border: `1px solid ${T.border}` }}>
           <div className="text-sm font-semibold" style={{ color: T.textDim }}>I tuoi scontri diretti</div>
@@ -4004,10 +3025,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
                   <div className="font-semibold truncate">{roundShapeLabel(row.round)}</div>
                   <div className="text-xs" style={{ color: T.textDim }}>
                     media {row.avg.toFixed(2)}/freccia · {row.count} sessioni
-                    {/* Same distance and face, different round lengths — the
-                        per-arrow average pools them, which is fair on volume
-                        but not on fatigue. Said out loud rather than hidden
-                        behind the arithmetic. */}
                     {row.mixedLengths && <span style={{ color: T.textFaint }}> · lunghezze diverse</span>}
                   </div>
                 </div>
@@ -4060,8 +3077,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
             ) : <EmptyChart text="Servono almeno 2 sessioni completate" />}
           </ChartCard>
 
-          {/* The verdict the chart used to leave to the eye. A line drawn
-              through noisy points always looks like it's going somewhere. */}
           <div className="rounded-2xl px-4 py-3 text-sm" style={{ background: T.surface, border: `1px solid ${T.border}`, color: T.textDim }}>
             {trendCall.verdict === 'insufficient' && 'Servono almeno 3 sessioni per dire se c’è una tendenza.'}
             {trendCall.verdict === 'flat' && 'Nessuna tendenza misurabile: le differenze tra sessioni rientrano nel rumore statistico.'}
@@ -4073,8 +3088,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
             )}
           </div>
 
-          {/* Sigma alone is not consistency: scores are capped at 10, so it
-              falls on its own as the average rises. See consistencyTrend. */}
           {consistency.fitted ? (
             <ChartCard title="Costanza (a parità di media)"
               subtitle="Quanto la sessione è stata più regolare (sotto zero) o più altalenante (sopra zero) di quanto ci si aspetti a quella media">
@@ -4164,8 +3177,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
             ) : <EmptyChart text="Dati insufficienti" />}
           </ChartCard>
 
-          {/* Which arrow of the volée is it? Ordered data that was sitting
-              in every session since v1 and had never been looked at. */}
           {positions.rows.length >= 2 && (
             <ChartCard title="Media per posizione nella volée" subtitle="Prima, seconda, terza freccia... con la relativa incertezza">
               <ResponsiveContainer width="100%" height="100%">
@@ -4206,8 +3217,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
             ) : <EmptyChart text="Servono almeno 2 sessioni completate" />}
           </ChartCard>
 
-          {/* The app could always filter by type; it could never contrast
-              them, which is the form the question is actually asked in. */}
           {contrast && (
             <div className="rounded-2xl p-4 flex flex-col gap-1" style={{ background: T.surface, border: `1px solid ${T.border}` }}>
               <div className="text-sm font-semibold" style={{ color: T.textDim }}>Gara contro allenamento</div>
@@ -4259,11 +3268,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
                   ) : <EmptyChart text="Nessuna freccia con posizione registrata" />}
                 </ChartCard>
 
-                {/* One aim point, one direction to drift in. On a triple
-                    face there are three, and averaging three directions
-                    produces an arrow pointing nowhere — so each spot gets
-                    its own distance-from-centre instead, with the
-                    directions left to the per-spot readouts below. */}
                 {multiSpotShape ? (
                   <ChartCard title="Scarto dal centro per spot (cm)" subtitle="Quanto è lontano dal centro il gruppo di ciascuno spot, nel tempo — le direzioni sono nei riquadri per spot qui sotto" tall>
                     {dispersion.length >= 2 ? (
@@ -4316,8 +3320,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
                   </ResponsiveContainer>
                 </ChartCard>
 
-                {/* `location` was collected from day one and only ever
-                    printed back next to the date. */}
                 {byLocation.length >= 2 && (
                   <ChartCard title="Media per campo" subtitle="Dove tiri meglio, tra i campi con almeno qualche sessione registrata">
                     <ResponsiveContainer width="100%" height="100%">
@@ -4366,8 +3368,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
                   </div>
                 </div>
 
-                {/* Pace. Only appears once enough sessions carry volée
-                    timestamps — nothing before this release has them. */}
                 {pace.contrast ? (
                   <div className="rounded-2xl p-4 flex flex-col gap-1" style={{ background: T.surface, border: `1px solid ${T.border}` }}>
                     <div className="text-sm font-semibold" style={{ color: T.textDim }}>Ritmo</div>
@@ -4412,7 +3412,6 @@ function StatisticheScreen({ sessions, tournaments = [], userEmail = null }) {
   );
 }
 
-// ---------- session detail ----------
 
 function DeleteSessionButton({ onDelete, label = 'Elimina sessione' }) {
   const [confirming, setConfirming] = useState(false);
@@ -4518,7 +3517,6 @@ function DetailScreen({ session, sessions, onBack, onUpdate, onDelete }) {
   );
 }
 
-// ---------- home ----------
 
 function HomeScreen({ sessions, onNew, onResume, legacyData, onImportLegacy, onDismissLegacy }) {
   const suspended = sessions.filter(s => s.status === 'in_progress').sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
@@ -4588,7 +3586,6 @@ function HomeScreen({ sessions, onNew, onResume, legacyData, onImportLegacy, onD
   );
 }
 
-// ---------- bottom nav ----------
 
 function NavButton({ icon: Icon, label, active, onClick }) {
   return (
@@ -4602,11 +3599,6 @@ function NavButton({ icon: Icon, label, active, onClick }) {
 function BottomNav({ view, setView }) {
   return (
     <div className="sticky bottom-0 z-10" style={{ background: T.bgElevated, borderTop: `1px solid ${T.border}` }}>
-      {/* Bar background stays full-bleed; the tappable row aligns to the
-          same max-w-3xl centered column the screens above it use, so icons
-          don't spread across the full width on a wide viewport. (The two
-          bracket screens are deliberately wider — the nav simply doesn't
-          line up with those, and the bracket has its own scroll anyway.) */}
       <div className="flex w-full max-w-3xl mx-auto">
         <NavButton icon={Target} label="Home" active={view === 'home'} onClick={() => setView('home')} />
         <NavButton icon={Clock} label="Storico" active={view === 'storico'} onClick={() => setView('storico')} />
@@ -4617,31 +3609,6 @@ function BottomNav({ view, setView }) {
   );
 }
 
-// ==========================================================================
-// Tournament manager
-// ==========================================================================
-//
-// A tournament is single-elimination with WA-style set play. Individual and
-// team matches both reduce to the same shape — play a sequence of "units"
-// (sets for individual, ends for team), award 2 set-points to the higher
-// side each unit (1-1 if tied), first to the target set-points wins; if
-// still tied after every unit is played, it goes to a shoot-off. That lets
-// one match engine drive both formats instead of two.
-//
-// WA/FITARCO assumptions (verify locally, same spirit as ROUND_TYPES above):
-//  - Individual: best of 5 sets, 3 arrows/set, 2 SP to the set winner (1-1
-//    tied), first to 6 SP wins, shoot-off at 5-5.
-//  - Team (3 archers/side) and Mixed Team (2 archers/side): 4 ends, each
-//    archer shoots 2 arrows/end, 2 SP to the higher end total (1-1 tied),
-//    first to 5 SP wins, shoot-off if still tied after 4 ends. Individual
-//    archers' arrows are recorded as one combined list per end/side rather
-//    than attributed to a specific team member — a deliberate simplification.
-//  - Compound elimination is technically cumulative-score, not set play,
-//    under WA rules. That is NOT modelled: MATCH_FORMATS below has three
-//    fixed entries and no way to add one, so a compound bracket scored here
-//    is scored as set play. Adding it means a format whose units array is a
-//    single unit spanning the whole match — the engine already handles that
-//    shape, there is just no entry for it.
 
 const MATCH_FORMATS = [
   { id: 'individual', label: 'Individuale', archersPerSide: 1, arrowsPerArcherPerUnit: 3, units: 5, setPointsToWin: 6, unitLabel: 'Set' },
@@ -4652,16 +3619,9 @@ const MATCH_FORMATS = [
 function matchFormatDef(id) { return MATCH_FORMATS.find(f => f.id === id) || MATCH_FORMATS[0]; }
 function arrowsPerUnit(formatDef) { return formatDef.archersPerSide * formatDef.arrowsPerArcherPerUnit; }
 
-// The four real WA target face sizes — same values ROUND_TYPES already
-// uses — rather than a stepper that lands on non-standard diameters.
 const FACE_SIZE_OPTIONS = [40, 60, 80, 122].map(cm => ({ id: cm, label: `${cm}` }));
 
-// ---------- bracket seeding ----------
 
-// Classic recursive tournament seeding order: for size 8 this returns
-// [1,8,4,5,2,7,3,6] — i.e. round-1 pairs are 1v8, 4v5, 2v7, 3v6, and the
-// top 2 seeds are kept in opposite halves so they can only meet in the
-// final. Standard practice for any single-elimination bracket.
 function standardSeedOrder(size) {
   if (size <= 1) return [1];
   if (size === 2) return [1, 2];
@@ -4671,29 +3631,10 @@ function standardSeedOrder(size) {
   return out;
 }
 
-// A standalone 2-way match not living in the bracket's `rounds` array (the
-// standard format's bronze match, the 3-way format's preliminary, or any of
-// Lancaster's three sequential matches) — same shape as makeMatch() produces,
-// just without a bracket position since nothing propagates into it via the
-// normal round-index math.
 function emptyMatch() {
   return { slotA: null, slotB: null, status: 'waiting', winnerSlot: null, units: [], cumSpA: 0, cumSpB: 0, shootOff: null, forfeit: false };
 }
 
-// Three ways to decide the podium once the field is down to its last 4:
-// - standard: normal bracket semifinal + final, plus an independent bronze
-//   match between the two semifinal losers (today's app had no bronze match
-//   at all — the losers were just eliminated).
-// - threeway: semifinal round is still played normally; its two losers play
-//   a preliminary decider whose winner joins the two semifinal winners for a
-//   genuine 3-way final (see the "3-way match engine" section below) —
-//   gold/silver/bronze all decided among those 3; the preliminary's loser is
-//   locked into 4th.
-// - lancaster: the semifinal + final rounds are skipped entirely. Once the
-//   bracket produces 4 semifinalists, they're re-ranked by their original
-//   seeding score (not by how the bracket happened to pair them) into a
-//   sequential ladder: 4th-seed vs 3rd-seed, winner vs 2nd-seed, winner vs
-//   1st-seed for gold — three ordinary 2-way matches, chained.
 const FINAL_FORMATS = [
   { id: 'standard', label: 'Finale classica', desc: 'Semifinali + finale per l’oro, più una finale indipendente per il bronzo tra le due sconfitte in semifinale.' },
   { id: 'threeway', label: 'Finale a 3', desc: 'Le due sconfitte in semifinale si giocano un turno preliminare: la vincitrice raggiunge le due finaliste per una finale a 3 che assegna oro, argento e bronzo.' },
@@ -4701,16 +3642,6 @@ const FINAL_FORMATS = [
 ];
 function finalFormatDef(id) { return FINAL_FORMATS.find(f => f.id === id) || FINAL_FORMATS[0]; }
 
-// participants: array of { id, name, seedScore, ... } already sorted best
-// seed first (highest seedScore first). Returns { size, rounds, finalFormat,
-// finalStage, thirdPlaceMatch }. rounds[0] is the first round (byes already
-// resolved into empty slotB); later rounds start with null slots, filled in
-// as earlier rounds complete. For 'threeway'/'lancaster' with at least 4
-// competitors, `rounds` is truncated below (threeway drops the final round,
-// lancaster the last two) and whatever those rounds would have produced is
-// handled by `finalStage` instead. Below 4 competitors there's no "last 4"
-// to speak of, so it silently behaves like a plain single match regardless
-// of finalFormat.
 function buildBracket(participants, finalFormat = 'standard') {
   const n = participants.length;
   const size = n <= 1 ? 1 : Math.pow(2, Math.ceil(Math.log2(n)));
@@ -4732,10 +3663,9 @@ function buildBracket(participants, finalFormat = 'standard') {
     rounds.push(Array.from({ length: count }, (_, i) => makeMatch(roundIdx, i, null, null)));
   }
 
-  // Byes resolve immediately and propagate into round 1.
   rounds[0].forEach((m, i) => { if (m.status === 'bye') propagateWinner(rounds, 0, i, m.winnerSlot); });
 
-  const totalRounds = rounds.length; // = log2(size)
+  const totalRounds = rounds.length;
   const usesFinalStage = (finalFormat === 'threeway' || finalFormat === 'lancaster') && totalRounds >= 2;
 
   if (!usesFinalStage) {
@@ -4744,8 +3674,6 @@ function buildBracket(participants, finalFormat = 'standard') {
   }
 
   if (finalFormat === 'threeway') {
-    // Only the final round is dropped — the semifinal round is still real
-    // bracket matches, since we need actual winners vs losers out of it.
     const keptRounds = rounds.slice(0, rounds.length - 1);
     const finalStage = {
       format: 'threeway',
@@ -4753,16 +3681,10 @@ function buildBracket(participants, finalFormat = 'standard') {
       final: { sides: [null, null, null], status: 'waiting', units: [], cumSp: [0, 0, 0], goldSlot: null, runoff: null },
       standings: {},
     };
-    // Seed straight away from the semifinal round: with a non-power-of-2
-    // field it can already contain byes, and a bye is never "played", so
-    // this is the only chance it gets to claim its side of the final.
     const seeded = relinkThreeWayFinalStage(finalStage, keptRounds[keptRounds.length - 1]);
     return { size, rounds: keptRounds, finalFormat, finalStage: seeded, thirdPlaceMatch: null };
   }
 
-  // lancaster: both semifinal and final rounds are dropped. The last kept
-  // round's 4 winners (or, if there is no kept round at all — exactly 4
-  // competitors — the 4 competitors themselves) become the semifinalists.
   const keptRounds = rounds.slice(0, rounds.length - 2);
   const finalStage = {
     format: 'lancaster',
@@ -4783,7 +3705,7 @@ function makeMatch(roundIdx, matchIdx, slotA, slotB) {
   return {
     roundIdx, matchIdx,
     slotA: slotA || null, slotB: slotB || null,
-    status: bye ? 'bye' : (slotA && slotB) ? 'pending' : 'waiting', // 'waiting' = future round, not yet fed
+    status: bye ? 'bye' : (slotA && slotB) ? 'pending' : 'waiting',
     winnerSlot: bye ? (slotA ? 'A' : 'B') : null,
     units: [],
     cumSpA: 0, cumSpB: 0,
@@ -4792,27 +3714,16 @@ function makeMatch(roundIdx, matchIdx, slotA, slotB) {
   };
 }
 
-// Pushes a completed match's winner into the correct slot of the next
-// round, and re-derives that match's status/bye handling.
 function propagateWinner(rounds, roundIdx, matchIdx, winnerSlot) {
   const nextRound = rounds[roundIdx + 1];
-  if (!nextRound) return; // final already played
+  if (!nextRound) return;
   const match = rounds[roundIdx][matchIdx];
   const winner = winnerSlot === 'A' ? match.slotA : match.slotB;
   const nextMatchIdx = Math.floor(matchIdx / 2);
   const nextSlotKey = matchIdx % 2 === 0 ? 'slotA' : 'slotB';
-  // Replaces the match object rather than mutating it: the same object is
-  // still referenced by the previous tournament state. fillMatchSlot below
-  // handles both the 'pending' transition and invalidating a result that
-  // belonged to whoever this winner displaces.
   nextRound[nextMatchIdx] = fillMatchSlot(nextRound[nextMatchIdx], nextSlotKey, winner);
 }
 
-// Strips a match back to "not played yet" while keeping its slots and
-// bracket position. Used when an upstream correction changes who is
-// actually in a match: the arrows, set points and winner recorded on it
-// were earned by somebody who is no longer here, and reattributing them to
-// their replacement is worse than losing them.
 function clearMatchResult(match) {
   return {
     ...match,
@@ -4822,61 +3733,33 @@ function clearMatchResult(match) {
   };
 }
 
-// Fills one slot of a match fed from outside the normal round-to-round
-// propagation (bronze match / threeway prelim / a Lancaster ladder match),
-// and is also what propagateWinner uses for the ordinary case. Marks it
-// 'pending' once both slots are present — does NOT auto-resolve a lone slot
-// as a bye, since a slot can legitimately still be waiting on a future feed
-// (e.g. a Lancaster match's slot fed by an earlier match in the ladder).
-// Use resolveByeIfLonely() for a slot that's truly never getting a second
-// competitor.
-//
-// Displacing an existing occupant of the slot discards whatever was recorded
-// on the match (see clearMatchResult) — that only ever happens when an
-// earlier result was corrected, and the old score cannot survive the change.
 function fillMatchSlot(match, key, participant) {
   const displaced = match[key] && (!participant || match[key].id !== participant.id);
   const next = { ...match, [key]: participant || null };
   if (displaced && matchHasResult(match)) return clearMatchResult(next);
-  // Only promote a match nobody has touched yet. The relink helpers re-feed
-  // every slot in a chain on every change, including already-played ones,
-  // so an unconditional 'pending' here would reset a finished match to
-  // unplayed and the tournament would never finish.
   if (next.slotA && next.slotB && next.status === 'waiting') next.status = 'pending';
   return next;
 }
 
-// Everything downstream of a match whose result just changed is invalid too:
-// empty the slot it fed in the next round, drop that match's own recorded
-// arrows with it, and repeat to the end of the bracket. Without this,
-// correcting a semifinal leaves a final that reads "Da giocare" while still
-// carrying the previous winner, their set points, and their arrows.
 function invalidateDownstream(rounds, roundIdx, matchIdx) {
   const nextRound = rounds[roundIdx + 1];
   if (!nextRound) return;
   const nextMatchIdx = Math.floor(matchIdx / 2);
   const slotKey = matchIdx % 2 === 0 ? 'slotA' : 'slotB';
   const prev = nextRound[nextMatchIdx];
-  if (!prev[slotKey] && !matchHasResult(prev)) return; // nothing was ever fed here
+  if (!prev[slotKey] && !matchHasResult(prev)) return;
   nextRound[nextMatchIdx] = clearMatchResult({ ...prev, [slotKey]: null });
   invalidateDownstream(rounds, roundIdx + 1, nextMatchIdx);
 }
 
 function matchIsDecided(m) { return !!m && (m.status === 'completed' || m.status === 'bye'); }
 
-// Only for a slot where the other side is genuinely never coming — mirrors
-// makeMatch()'s bye handling. Only reachable when a small, non-power-of-2
-// field leaves an unfillable slot all the way into the final stage.
 function resolveByeIfLonely(match) {
   const bye = !!(match.slotA && !match.slotB) || !!(!match.slotA && match.slotB);
   if (!bye) return match;
   return { ...match, status: 'bye', winnerSlot: match.slotA ? 'A' : 'B' };
 }
 
-// Re-ranks a set of (up to 4) semifinalists by their original qualification
-// seeding score — not by how the bracket happened to pair them up — since
-// Lancaster's running order is score-based, not bracket-position-based.
-// Nulls (an unfilled slot from a small field) sort last.
 function seedLancasterSides(people) {
   return people.slice().sort((a, b) => {
     if (!a && !b) return 0;
@@ -4886,31 +3769,14 @@ function seedLancasterSides(people) {
   });
 }
 
-// Re-derives the ladder's internal wiring from its own current state: each
-// match's winner becomes the challenger in the next one, and the standings
-// fall out of who lost where. Derived rather than updated incrementally,
-// which buys three things a "push the winner forward when a match is
-// played" approach kept getting wrong:
-//  - a BYE chains. With 3 competitors the 4th slot is empty, so match1
-//    resolves as a bye that nobody ever plays — and therefore never fed
-//    match2, leaving the whole ladder deadlocked with no playable match.
-//  - a CORRECTION propagates. Re-running this after any ladder match
-//    changes re-feeds every downstream slot, and fillMatchSlot discards a
-//    result whose competitor got displaced, so the chain self-cleans.
-//  - the standings can't drift out of step with the matches they describe.
 function relinkLancasterLadder(finalStage) {
   const fs = { ...finalStage };
-  // The optional wildcard play-in is one extra link at the front of the
-  // same chain — its winner takes the 4th-seed's spot in match1.
   if (fs.playIn) {
     fs.match1 = fillMatchSlot(fs.match1, 'slotA', matchIsDecided(fs.playIn) ? winnerOf(fs.playIn) : null);
   }
   fs.match2 = fillMatchSlot(fs.match2, 'slotB', matchIsDecided(fs.match1) ? winnerOf(fs.match1) : null);
   fs.match3 = fillMatchSlot(fs.match3, 'slotB', matchIsDecided(fs.match2) ? winnerOf(fs.match2) : null);
 
-  // A bye has no loser, so it awards no placing — with 3 competitors there
-  // simply is no 4th. The play-in's loser keeps whatever placing their
-  // earlier bracket exit already gave them (this app doesn't track 5th+).
   const standings = {};
   if (fs.match1.status === 'completed') standings.fourth = loserOf(fs.match1);
   if (fs.match2.status === 'completed') standings.third = loserOf(fs.match2);
@@ -4922,12 +3788,6 @@ function relinkLancasterLadder(finalStage) {
   return fs;
 }
 
-// Wires the 3-match Lancaster ladder once the 4 semifinalists are known:
-// match1 = 4th-seed vs 3rd-seed; match2 and match3 already have their
-// "bye" side (2nd-seed, 1st-seed) pre-filled — only the side fed by the
-// previous match in the chain is still to come, which relinkLancasterLadder
-// then resolves. Mutates finalStage in place since it's only ever called on
-// a freshly-built object nothing else references yet.
 function seedLancasterLadder(finalStage) {
   const [s1, s2, s3, s4] = finalStage.sides;
   finalStage.match1 = resolveByeIfLonely(fillMatchSlot(fillMatchSlot(emptyMatch(), 'slotA', s4), 'slotB', s3));
@@ -4936,13 +3796,6 @@ function seedLancasterLadder(finalStage) {
   Object.assign(finalStage, relinkLancasterLadder(finalStage));
 }
 
-// Re-derives the whole 3-way final stage from the semifinal round plus the
-// 3rd/4th prelim's own state: the two semifinal winners take sides 0 and 1,
-// their losers meet in the prelim, and the prelim's winner takes side 2.
-// State-driven for the same reasons as relinkLancasterLadder above — most
-// importantly because a BYE never runs through applyMatchResult at all, so
-// an event-driven version left its side of the final permanently empty and
-// the tournament unfinishable (3 competitors in a 4-slot bracket).
 function relinkThreeWayFinalStage(finalStage, semis) {
   const sides = [null, null, null];
   let prelim = finalStage.prelim;
@@ -4950,11 +3803,8 @@ function relinkThreeWayFinalStage(finalStage, semis) {
   semis.forEach((m, i) => {
     if (!matchIsDecided(m)) return;
     sides[i] = winnerOf(m);
-    // A bye produced no loser, so it sends nobody to the prelim.
     prelim = fillMatchSlot(prelim, i === 0 ? 'slotA' : 'slotB', m.status === 'completed' ? loserOf(m) : null);
   });
-  // Only once every semifinal is settled can a lone prelim entrant be
-  // declared a bye — before that the second slot is still coming.
   if (semis.every(matchIsDecided)) prelim = resolveByeIfLonely(prelim);
   if (matchIsDecided(prelim)) sides[2] = winnerOf(prelim);
 
@@ -4968,55 +3818,32 @@ function relinkThreeWayFinalStage(finalStage, semis) {
   return { ...finalStage, prelim, final, standings: prelim.status === 'completed' ? { fourth: loserOf(prelim) } : {} };
 }
 
-// Anyone not currently one of the 4 Lancaster semifinalists has necessarily
-// already lost a match — Lancaster's final stage is only ever reached via a
-// strict single-elimination bracket — so eligibility needs no separate
-// "eliminated" bookkeeping, just excluding the 4 current sides.
 function eligibleLancasterWildcards(tournament) {
   const sideIds = new Set(tournament.finalStage.sides.filter(Boolean).map(s => s.id));
   return tournament.participants.filter(p => !sideIds.has(p.id)).sort((a, b) => a.seed - b.seed);
 }
 
-// Sets up (or replaces) the wildcard play-in: `wildcard` challenges the
-// current 4th seed for their spot in the ladder. match1.slotA is cleared
-// back to 'waiting' so it gets fed by the play-in's winner instead (see
-// applyMatchResult's lancasterPlayIn branch) — match1.slotB (3rd seed) is
-// untouched, and so are match2/match3/standings.
 function setLancasterWildcard(finalStage, wildcard) {
   const playIn = fillMatchSlot(fillMatchSlot(emptyMatch(), 'slotA', wildcard), 'slotB', finalStage.sides[3]);
   return { ...finalStage, playIn, match1: { ...finalStage.match1, slotA: null, status: 'waiting' } };
 }
 
-// Backs out of a not-yet-played wildcard pick, restoring the plain
-// 4th-vs-3rd ladder exactly as seedLancasterLadder originally wired it.
 function clearLancasterWildcard(finalStage) {
   return { ...finalStage, playIn: null, match1: { ...finalStage.match1, slotA: finalStage.sides[3], status: 'pending' } };
 }
 
-// ---------- match engine ----------
 
 function sumArrows(scores) { return scores.reduce((s, v) => s + v, 0); }
 
-// The winner/loser of a decided 2-way match. Worth naming: applyMatchResult
-// below derives both back-to-back in five separate branches, and a
-// transposed slotA/slotB in one of those ternaries is invisible on review
-// and fatal to a bracket. Only meaningful once winnerSlot is set.
 function winnerOf(m) { return m.winnerSlot === 'A' ? m.slotA : m.slotB; }
 function loserOf(m) { return m.winnerSlot === 'A' ? m.slotB : m.slotA; }
 
-// Records one unit's (set/end) arrows for one side. Once both sides have
-// this unit recorded, set-points are awarded and the match's cumulative
-// state + status are recomputed.
 function recordUnit(match, formatDef, unitIndex, side, arrows) {
   const units = match.units.slice();
   let unit = units[unitIndex] || { index: unitIndex, arrowsA: null, arrowsB: null, totalA: null, totalB: null, spA: null, spB: null };
   unit = { ...unit, [side === 'A' ? 'arrowsA' : 'arrowsB']: arrows, [side === 'A' ? 'totalA' : 'totalB']: sumArrows(arrows) };
   units[unitIndex] = unit;
 
-  // Starts from the match's carried-over set points, not from zero: the
-  // 3-way final's silver/bronze runoff begins at whatever the two archers
-  // had already earned against each other (see startThreeWayRunoff).
-  // Absent on every ordinary match, where it reads as 0.
   let cumSpA = match.baseSpA || 0, cumSpB = match.baseSpB || 0;
   units.forEach(u => {
     if (u.totalA == null || u.totalB == null) return;
@@ -5055,29 +3882,10 @@ function recordShootOff(match, winnerSlot, arrowsA, arrowsB) {
   };
 }
 
-// A competitor withdraws or never shows up for a match that's already been
-// fed (both slots assigned). The other side is awarded the win without
-// playing — same completion path as a normal result, so it advances through
-// propagateWinner exactly like any other win. Any arrows already recorded
-// on this match (e.g. a mid-match withdrawal) are left in place for the
-// record but no longer affect the outcome.
 function forfeitMatch(match, winnerSlot) {
   return { ...match, status: 'completed', winnerSlot, forfeit: true };
 }
 
-// ---------- 3-way final engine (threeway final format only) ----------
-//
-// 3 archers shoot every end simultaneously. Each end awards 2 set-points
-// total to whoever's strictly highest that end; if 2 or 3 archers tie for
-// the top score, they split it 1 point each (so a 3-way tie is 1-1-1, not
-// the usual 2-0). Once every end's been shot (or someone reaches the
-// winning total early), gold goes outright to whoever's strictly ahead —
-// only a genuine tie for the lead needs a shoot-off. Whichever way gold is
-// decided, the other two then play on for silver/bronze, carrying over
-// whatever set-points they already had against each other, via the
-// ordinary 2-way engine (recordUnit/recordShootOff/forfeitMatch) — a
-// silver/bronze runoff is really just a normal match that happens to start
-// at a non-zero score.
 
 function sumThreeWayPoints(units) {
   const cumSp = [0, 0, 0];
@@ -5125,31 +3933,16 @@ function record3WayUnit(final, formatDef, unitIndex, sideIdx, arrows) {
   return next;
 }
 
-// Manual gold declaration among whoever was tied for the lead — same
-// judgment-call pattern as a normal 2-way shoot-off, just with 2 or 3
-// contenders instead of always 2.
 function record3WayShootOff(final, formatDef, goldSlot, arrows) {
   const next = { ...final, status: 'runoff', goldSlot, shootOff3: arrows || null };
   return startThreeWayRunoff(next, formatDef);
 }
 
-// Starts the silver/bronze runoff as an ordinary 2-way match object —
-// slotA/slotB set to the real participants — seeded with each side's own
-// set-points exactly as they stood in the 3-way phase (their literal
-// cumSp, not a head-to-head score recomputed from arrows: those two could
-// easily have tied every single end without ever contesting the lead, in
-// which case recomputing would give a different number than what they
-// actually earned). Their arrow history stays on the 3-way final for the
-// record; the runoff's own ends start counting fresh from here.
 function startThreeWayRunoff(final, formatDef) {
   const remaining = [0, 1, 2].filter(i => i !== final.goldSlot);
   const runoff = {
     slotA: final.sides[remaining[0]], slotB: final.sides[remaining[1]],
     units: [],
-    // baseSpA/baseSpB are what recordUnit accumulates onto. Setting only
-    // cumSpA/cumSpB is not enough — recordUnit recomputes those from the
-    // units array on every end, so the carried points would vanish the
-    // moment the first runoff end was confirmed.
     baseSpA: final.cumSp[remaining[0]], baseSpB: final.cumSp[remaining[1]],
     cumSpA: final.cumSp[remaining[0]], cumSpB: final.cumSp[remaining[1]],
     status: 'in_progress', winnerSlot: null, shootOff: null, forfeit: false,
@@ -5157,9 +3950,6 @@ function startThreeWayRunoff(final, formatDef) {
   return { ...final, runoff: { ...runoff, sideA: remaining[0], sideB: remaining[1] } };
 }
 
-// MatchScreen plays the runoff exactly like a normal match (including
-// forfeit) and hands back the updated match object — this folds it back
-// into the 3-way final and, once it's decided, records silver/bronze.
 function applyThreeWayRunoffUpdate(final, updatedRunoff) {
   const runoff = { ...updatedRunoff, sideA: final.runoff.sideA, sideB: final.runoff.sideB };
   if (runoff.status !== 'completed') return { ...final, runoff };
@@ -5190,13 +3980,6 @@ function roundName(totalRounds, idx) {
   return `Turno ${idx + 1}`;
 }
 
-// tournament.rounds is truncated for threeway/lancaster finals (their last
-// 1-2 rounds move into finalStage instead of staying real bracket rounds —
-// see buildBracket) — round labels need the *true* bracket depth (round of
-// 32, ottavi, quarti, ecc.) computed from the bracket's size, not just how
-// many rounds happen to still be in the array, or the last kept round gets
-// mislabeled "Finale" even though the real final is the separate Lancaster
-// ladder (or 3-way final) shown below it.
 function trueRoundCount(tournament) {
   return Math.log2(tournament.bracketSize);
 }
@@ -5221,19 +4004,7 @@ function resizeToCanvas(img, maxEdge) {
   return canvas;
 }
 
-// Picks the logo's dominant colour: keep only the "colorful" pixels (drop
-// near-white, near-black and low-saturation ones, which are usually
-// background rather than the mark), bucket those by hue, and average within
-// the single most populous bucket.
-//
-// Averaging ALL the colourful pixels together — what this did originally —
-// only works for a single-hue logo. Given a two-colour club crest, red and
-// blue average to a muddy purple that appears nowhere in the image, and
-// the saturation filter makes that worse rather than better by removing the
-// neutrals that would at least have kept the result plausible. Taking the
-// most common hue instead guarantees the accent is a colour the logo
-// actually contains.
-const ACCENT_HUE_BUCKETS = 24; // 15° each
+const ACCENT_HUE_BUCKETS = 24;
 
 function extractAccentColor(canvas) {
   const { width, height } = canvas;
@@ -5249,7 +4020,6 @@ function extractAccentColor(canvas) {
     const delta = max - min;
     const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * lightness - 1));
     if (saturation < 0.15 || lightness < 0.12 || lightness > 0.9) continue;
-    // delta > 0 here, since saturation 0 was filtered out just above.
     let hue = max === rn ? ((gn - bn) / delta) % 6
       : max === gn ? (bn - rn) / delta + 2
         : (rn - gn) / delta + 4;
@@ -5276,10 +4046,6 @@ function contrastRatio(hexA, hexB) {
   return lA > lB ? lA / lB : lB / lA;
 }
 
-// 4.5:1, not the 3:1 large-text/graphics threshold: the accent is used for
-// the small "Campione" caption and other body-size text on the public page,
-// not just for borders and icons. A logo colour that can't clear this is
-// dropped and the page falls back to T.gold.
 function accentColorContrastOk(hex) {
   return contrastRatio(hex, T.bg) >= 4.5;
 }
@@ -5298,9 +4064,6 @@ function createTournament({ name, date, distanceM, faceCm, formatId, participant
   };
 }
 
-// Looks up the plain 2-way match (and a display title) a ref points to, for
-// any ref kind MatchScreen itself can play — everything except 'threeFinal',
-// which needs the dedicated ThreeWayFinalScreen instead.
 function resolveMatchRef(tournament, ref) {
   if (ref.kind === 'round') return { match: tournament.rounds[ref.roundIdx][ref.matchIdx], title: roundName(trueRoundCount(tournament), ref.roundIdx) };
   if (ref.kind === 'thirdPlace') return { match: tournament.thirdPlaceMatch, title: 'Finale 3°/4° posto' };
@@ -5317,9 +4080,6 @@ function refEquals(a, b) {
   return a.kind === b.kind && a.roundIdx === b.roundIdx && a.matchIdx === b.matchIdx;
 }
 
-// Every openable match/final in a tournament, in the same order the
-// bracket screen lists them — used for superuser mode's arrow-key
-// navigation (see the root component's keydown handler).
 function flatMatchRefs(tournament) {
   const refs = [];
   tournament.rounds.forEach((round, ri) => round.forEach((_, mi) => refs.push({ kind: 'round', roundIdx: ri, matchIdx: mi })));
@@ -5332,12 +4092,6 @@ function flatMatchRefs(tournament) {
   return refs;
 }
 
-// Stable string key for a match ref, used as the pendingSubmissions map
-// key (see participant self-scoring below). Every non-'round' kind is
-// already a unique singleton string, so this is injective across every
-// ref a tournament can produce. Opaque bookkeeping — nothing server-side
-// ever parses or interprets it, only this file's own reconciliation logic
-// does, via parseRefKey below.
 function refKey(ref) {
   return ref.kind === 'round' ? `round:${ref.roundIdx}:${ref.matchIdx}` : ref.kind;
 }
@@ -5350,10 +4104,6 @@ function parseRefKey(key) {
   return { kind: key };
 }
 
-// threeFinal is deliberately excluded everywhere this is used — its
-// 3-sided ThreeWayFinalScreen doesn't share MatchScreen's slotA/slotB
-// shape, and a gold/silver/bronze final is realistically always run live
-// by the organizer anyway.
 function matchRefHasParticipant(tournament, ref, participantId) {
   if (ref.kind === 'threeFinal') return false;
   const resolved = resolveMatchRef(tournament, ref);
@@ -5361,27 +4111,6 @@ function matchRefHasParticipant(tournament, ref, participantId) {
   return resolved.match.slotA?.id === participantId || resolved.match.slotB?.id === participantId;
 }
 
-// Order-insensitive per-unit, per-side comparison: two participants
-// independently recalling the same end don't always list the arrows in
-// the same order (e.g. "10-9-8" vs "10-8-9" are the same end), so this
-// sorts each side's arrows numerically before comparing rather than
-// requiring the arrays to match element-for-element. totalA/totalB/spA/spB
-// are sums derived from the arrows, so they agree automatically whenever
-// the arrows do — no need to compare them separately.
-// Replays an agreed set of unit scores onto the bracket's OWN match object.
-//
-// unitsMatch below establishes that two submissions agree on the arrows —
-// and that totals and set points, being sums of those arrows, therefore
-// agree too. That is true, and it used to be taken as licence to apply one
-// participant's whole match object to the bracket. It isn't: winnerSlot,
-// status, slotA/slotB, shootOff and forfeit are not derived from the
-// arrows, so two people could agree on every arrow while submitting
-// different verdicts on who won — and the first one in would stand.
-//
-// Re-deriving from the real match means nothing a participant sends is
-// trusted except the arrow scores themselves, and those are range-checked
-// here. Returns null if the submission isn't replayable, in which case the
-// caller discards it rather than guessing.
 function rebuildMatchFromUnits(match, formatDef, units) {
   if (!Array.isArray(units) || units.length === 0) return null;
   const valid = arr => Array.isArray(arr) && arr.length > 0 &&
@@ -5396,15 +4125,6 @@ function rebuildMatchFromUnits(match, formatDef, units) {
   return m;
 }
 
-// Written into pendingSubmissions[matchKey] in place of the two
-// submissions when reconciliation throws them away — either because the
-// arrows disagreed or because they wouldn't replay onto the bracket. The
-// participant page reads it to explain why it's asking for the score
-// again; without it, a discarded submission is indistinguishable from
-// never having sent one, and both archers' phones still say "inviato".
-// Underscore-prefixed so it can never collide with a participant id
-// (uid() emits `id_...`), since the SQL function merges new submissions
-// into the same object by participant id.
 const SUBMISSION_MISMATCH_KEY = '__mismatch';
 
 function unitsMatch(unitsA, unitsB) {
@@ -5418,46 +4138,26 @@ function unitsMatch(unitsA, unitsB) {
   });
 }
 
-// The decision half of the participant-submission reconciliation: given a
-// tournament and the pendingSubmissions blob just read back from the
-// server, work out what the bracket and that blob should become. Pure, and
-// deliberately separate from the effect that polls for it — this is the
-// only path by which someone who is not the organizer can move the
-// bracket, and it was previously twenty lines buried in a functional
-// updater where nothing could reach it.
 function reconcilePendingSubmissions(tournament, remotePending, now = new Date().toISOString()) {
   let next = tournament;
   const pending = { ...remotePending };
   for (const [matchKey, submissions] of Object.entries(remotePending)) {
     const ids = Object.keys(submissions).filter(id => id !== SUBMISSION_MISMATCH_KEY);
-    if (ids.length < 2) continue; // only one side in so far — nothing to reconcile yet
+    if (ids.length < 2) continue;
     const ref = parseRefKey(matchKey);
     if (!isRefPlayable(next, ref)) { delete pending[matchKey]; continue; }
     const [subA, subB] = ids.map(id => submissions[id].updatedMatch);
     let applied = false;
     if (unitsMatch(subA?.units, subB?.units)) {
-      // Replay the agreed arrows onto the bracket's own match rather than
-      // applying the object a participant sent — see rebuildMatchFromUnits.
       const rebuilt = rebuildMatchFromUnits(resolveMatchRef(next, ref).match, matchFormatDef(next.formatId), subA.units);
       if (rebuilt) { next = applyMatchResult(next, ref, rebuilt); applied = true; }
     }
-    // Applied: the submissions have done their job and go. Not applied:
-    // the arrows disagreed, or agreed but wouldn't replay — either way
-    // both are discarded, but a marker replaces them so the participant
-    // page can say why it wants the score again. Dropping them with no
-    // trace is what let two archers walk away believing a match was
-    // recorded when nothing was.
     if (applied) delete pending[matchKey];
     else pending[matchKey] = { [SUBMISSION_MISMATCH_KEY]: now };
   }
   return { ...next, pendingSubmissions: pending };
 }
 
-// The three status sets every card, bracket cell and playability check reads.
-// These used to be re-inlined as boolean chains at five call sites, which
-// meant adding a match status was a find-all-the-copies exercise.
-// 'playable' = a scorer can open it now; 'scored' = it has a score worth
-// showing (a running one counts, a bye doesn't).
 const PLAYABLE_MATCH_STATUSES = new Set(['pending', 'in_progress', 'shootoff']);
 const SCORED_MATCH_STATUSES = new Set(['completed', 'in_progress', 'shootoff']);
 const PLAYABLE_3WAY_STATUSES = new Set(['pending', 'in_progress', 'shootoff3', 'runoff']);
@@ -5471,11 +4171,6 @@ function isRefPlayable(tournament, ref) {
   return !!resolved && isPlayable(resolved.match);
 }
 
-// Superuser auto-advance: given the match/final that was just completed,
-// finds the next playable one in bracket order, wrapping around — same
-// ordering and playability rules the arrow-key bracket cursor already uses,
-// so the two stay mentally consistent. Returns null once nothing is left to
-// play, in which case the caller falls back to just showing the bracket.
 function nextPlayableRef(tournament, justCompletedRef) {
   const all = flatMatchRefs(tournament);
   const idx = justCompletedRef ? all.findIndex(r => refEquals(r, justCompletedRef)) : -1;
@@ -5487,15 +4182,6 @@ function nextPlayableRef(tournament, justCompletedRef) {
   return null;
 }
 
-// Applies a completed (or in-progress) match's result back into the
-// tournament. `ref` identifies where the match lives:
-//   { kind: 'round', roundIdx, matchIdx }  — a normal bracket position
-//   { kind: 'thirdPlace' }                 — standard format's bronze match
-//   { kind: 'prelim' }                     — threeway's 3rd/4th decider
-//   { kind: 'lancaster1'|'lancaster2'|'lancaster3' } — Lancaster's ladder
-//   { kind: 'threeFinal' }                 — the 3-way final itself
-// and drives the propagation appropriate to that spot (see FINAL_FORMATS
-// for what each one feeds into).
 function applyMatchResult(tournament, ref, updatedMatch) {
   if (ref.kind === 'round') {
     const prevMatch = tournament.rounds[ref.roundIdx][ref.matchIdx];
@@ -5503,12 +4189,6 @@ function applyMatchResult(tournament, ref, updatedMatch) {
     rounds[ref.roundIdx][ref.matchIdx] = updatedMatch;
     const next = { ...tournament, rounds };
 
-    // Correcting a confirmed set can flip (or un-decide) a result that has
-    // already been propagated. Everything it fed was earned by a competitor
-    // who may no longer be in those matches, so it has to be torn down
-    // BEFORE the new winner is pushed forward — otherwise the old winner's
-    // arrows stay attached to whoever replaced them, and the bracket ends up
-    // showing a match that is at once "Da giocare" and already won.
     if (prevMatch.status === 'completed' &&
         (updatedMatch.status !== 'completed' || winnerOf(prevMatch)?.id !== winnerOf(updatedMatch)?.id)) {
       invalidateDownstream(rounds, ref.roundIdx, ref.matchIdx);
@@ -5530,10 +4210,6 @@ function applyMatchResult(tournament, ref, updatedMatch) {
       return next;
     }
 
-    // This round produces the semifinalists for a custom final stage. Both
-    // branches re-derive from the round as a whole rather than from the one
-    // match just played, so byes — which never reach this function — seed
-    // their side too.
     if (tournament.finalFormat === 'threeway' && tournament.finalStage) {
       next.finalStage = relinkThreeWayFinalStage(tournament.finalStage, rounds[ref.roundIdx]);
       return next;
@@ -5550,7 +4226,7 @@ function applyMatchResult(tournament, ref, updatedMatch) {
       return next;
     }
 
-    return next; // standard format's own final round — nothing extra to do
+    return next;
   }
 
   if (ref.kind === 'thirdPlace') {
@@ -5562,10 +4238,6 @@ function applyMatchResult(tournament, ref, updatedMatch) {
     return { ...tournament, finalStage: relinkThreeWayFinalStage({ ...tournament.finalStage, prelim: updatedMatch }, semis) };
   }
 
-  // Every Lancaster ladder slot is fed by the match before it — the optional
-  // wildcard play-in into match1, match1 into match2, match2 into match3 —
-  // so whichever link just changed, relinking the whole chain re-feeds the
-  // rest and re-derives the standings from it.
   const LANCASTER_REFS = { lancasterPlayIn: 'playIn', lancaster1: 'match1', lancaster2: 'match2', lancaster3: 'match3' };
   if (LANCASTER_REFS[ref.kind]) {
     const finalStage = { ...tournament.finalStage, [LANCASTER_REFS[ref.kind]]: updatedMatch };
@@ -5588,9 +4260,6 @@ function tournamentIsComplete(tournament) {
   return last.length === 1 && last[0].status === 'completed';
 }
 
-// Unifies "who finished where" across all three final formats once the
-// tournament (or as much of it as has a result) allows it — used for the
-// podium display. Returns null until there's at least a gold medalist.
 function tournamentPodium(tournament) {
   if (tournament.finalFormat === 'threeway' && tournament.finalStage) {
     const f = tournament.finalStage.final;
@@ -5619,10 +4288,6 @@ function tournamentPodium(tournament) {
   return { gold, silver, bronze, fourth };
 }
 
-// True once any match has a real result on it (played or forfeited).
-// Byes don't count — they're just structural, not something anyone played.
-// Used to gate the "edit participants & redraw bracket" flow: safe only
-// while nothing in the draw has actually happened yet.
 function tournamentHasStarted(tournament) {
   if (tournament.rounds.some(round => round.some(matchHasResult))) return true;
   if (matchHasResult(tournament.thirdPlaceMatch)) return true;
@@ -5634,10 +4299,6 @@ function tournamentHasStarted(tournament) {
   return false;
 }
 
-// Re-seeds and rebuilds the whole bracket from scratch against a new
-// participant list, discarding the old draw entirely. Only meant to be
-// used before the tournament has started (see tournamentHasStarted) —
-// calling it after real results exist would silently wipe them.
 function rebuildTournamentBracket(tournament, participants, finalFormat = tournament.finalFormat) {
   const sorted = participants.slice().sort((a, b) => b.seedScore - a.seedScore);
   const seeded = sorted.map((p, i) => ({ ...p, seed: i + 1 }));
@@ -5645,27 +4306,11 @@ function rebuildTournamentBracket(tournament, participants, finalFormat = tourna
   return { ...tournament, participants: seeded, bracketSize: size, rounds, finalFormat, finalStage, thirdPlaceMatch };
 }
 
-// Wipes every match result and redraws the bracket against the exact same
-// seeded participant list — a do-over, not a redraw. Unlike
-// rebuildTournamentBracket (which is only safe pre-start, since it can
-// change who's in the draw), this is meant to be used at any point,
-// including mid- or post-tournament, when the scorer wants to throw away
-// what's been played and start the bracket fresh. Optionally also swaps
-// the final format at the same time, since a reset already wipes results.
 function resetTournamentBracket(tournament, finalFormat = tournament.finalFormat) {
   return rebuildTournamentBracket(tournament, tournament.participants, finalFormat);
 }
 
-// ---------- tournament: create / setup ----------
 
-// Parses one participant per line — "Name Score", "Name, Score",
-// "Name - Score", "Name: Score", tabs, whatever — by taking the trailing
-// number on the line as the seed score and everything before it as the
-// name. Lines that don't end in a recognizable number are skipped (and
-// reported) rather than guessed at.
-// Accepts either order — "Name Score" or "Score Name" — since people paste
-// scoreboards both ways (a ranked list is often "280 Alessio", one per
-// line). Tries name-then-score first, falls back to score-then-name.
 function parseParticipantList(text) {
   const ok = [];
   const bad = [];
@@ -5797,10 +4442,6 @@ function FinalFormatPicker({ value, onChange }) {
 const TOURNAMENT_STEPS = ['details', 'format', 'participants', 'final'];
 const TOURNAMENT_STEP_TITLES = { details: 'Nuovo torneo', format: 'Formato match', participants: 'Partecipanti', final: 'Formato finale' };
 
-// Six decision categories used to be a single unbroken scroll — the same
-// step-by-step pattern NewSessionScreen already uses for the (lower-stakes)
-// personal-session flow, applied here so a multi-decision setup task reads
-// as a sequence instead of a wall.
 function TournamentCreateScreen({ onCreate, onCancel }) {
   const [step, setStep] = useState('details');
   const [name, setName] = useState('');
@@ -5906,10 +4547,6 @@ function TournamentCreateScreen({ onCreate, onCancel }) {
   );
 }
 
-// Edits the participant list of a not-yet-started tournament and redraws
-// the whole bracket from scratch on save (see rebuildTournamentBracket).
-// Format/distance/face/date stay fixed here — this is only for fixing the
-// entry list (no-shows, late arrivals, withdrawals before play begins).
 function TournamentEditParticipantsScreen({ tournament, onSave, onCancel }) {
   const [participants, setParticipants] = useState(tournament.participants);
   const [finalFormat, setFinalFormat] = useState(tournament.finalFormat);
@@ -5944,7 +4581,6 @@ function TournamentEditParticipantsScreen({ tournament, onSave, onCancel }) {
   );
 }
 
-// ---------- tournament: bracket + match ----------
 
 function MatchCard({ match, onOpen, focused, accentColor = T.gold }) {
   const playable = isPlayable(match);
@@ -5977,24 +4613,13 @@ function MatchCard({ match, onOpen, focused, accentColor = T.gold }) {
   );
 }
 
-// ---------- bracket tree view ----------
-//
-// A classic horizontal bracket (columns of matches, connector lines routing
-// each pair of winners into their next-round match) rather than the
-// vertical round-by-round list — useful when you want the shape of the
-// draw at a glance instead of scrolling through rounds. Positions are
-// computed with the standard doubling-spacing algorithm: each round's
-// matches are centered on the midpoint of the two matches feeding into
-// them, so the whole tree stays visually balanced regardless of bracket
-// size. Horizontally scrollable since a bracket wider than 2 rounds won't
-// fit a phone screen.
 
 const BRACKET_CARD_W = 264;
 const BRACKET_CARD_H = 64;
 const BRACKET_ROW_GAP = 16;
 const BRACKET_COL_GAP = 80;
 const BRACKET_UNIT = BRACKET_CARD_H + BRACKET_ROW_GAP;
-const BRACKET_Y_OFFSET = 28; // room for the round-name label above round 0
+const BRACKET_Y_OFFSET = 28;
 
 function computeBracketLayout(rounds) {
   const n0 = rounds[0].length;
@@ -6034,16 +4659,6 @@ function BracketTree({ tournament, onOpenMatch, focusRef, accentColor = T.gold }
 
   return (
     <div className="overflow-x-auto -mx-4 px-4 pb-2">
-      {/* Horizontal scroll only — no maxHeight/vertical scroll here, so a
-          tall bracket just extends the page's own scroll instead of being
-          trapped in its own confined scroll box with content below it
-          (the podium, the Lancaster ladder, ecc.) unreachable without a
-          separate inner scroll. mx-auto centers the tree when it's narrower
-          than the viewport (wide desktop screens) — auto margins can't go
-          negative, so on a narrow screen where the tree is wider than its
-          container this has no effect and round 1 stays flush-left, exactly
-          as the horizontal
-          scroll already relies on. */}
       <div className="relative mx-auto" style={{ width: totalWidth, height: totalHeight + BRACKET_Y_OFFSET }}>
         <svg className="absolute inset-0" width={totalWidth} height={totalHeight + BRACKET_Y_OFFSET} style={{ pointerEvents: 'none' }}>
           {rounds.slice(0, -1).map((_, r) => {
@@ -6082,9 +4697,6 @@ function BracketTree({ tournament, onOpenMatch, focusRef, accentColor = T.gold }
   );
 }
 
-// Compact summary of the 3-way final's live state — three names instead of
-// the usual two, with each side's running set-points and, once decided,
-// gold/silver markers (bronze is implied: whoever's left).
 function ThreeWayFinalCard({ final, onOpen, focused, accentColor = T.gold }) {
   const playable = PLAYABLE_3WAY_STATUSES.has(final.status);
   const statusLabel = final.status === 'waiting' ? 'In attesa' : final.status === 'pending' ? 'Da giocare'
@@ -6134,16 +4746,6 @@ function PodiumCard({ podium, accentColor = T.gold }) {
   );
 }
 
-// Collapsed trigger that expands into a dashed panel — the idiom every
-// tournament-level control below uses (reset, share, emails, logo,
-// withdrawal, Lancaster wildcard). It was copy-pasted six times, and the
-// copies had drifted: some closed with "Chiudi", some with "Annulla", some
-// offered both. One component, one "Chiudi".
-//
-// `variant` is the only real difference between them: a destructive or
-// primary action gets the full card trigger, an in-context aside gets a
-// small text link. `children` may be a function taking a `close` callback,
-// for panels whose own primary action should also collapse them.
 function Disclosure({ label, icon: Icon, variant = 'button', onOpen, onClose, children }) {
   const [open, setOpen] = useState(false);
   const close = () => { setOpen(false); onClose?.(); };
@@ -6169,11 +4771,6 @@ function Disclosure({ label, icon: Icon, variant = 'button', onOpen, onClose, ch
   );
 }
 
-// Resets the whole bracket back to "just seeded", discarding every match
-// result played so far. Shown only once the tournament has actually started
-// (nothing to reset before that). While at it, the final format can be
-// changed too — a reset already discards finalStage entirely, so swapping
-// the format at the same time costs nothing extra (see resetTournamentBracket).
 function ResetTournamentButton({ tournament, onReset }) {
   const [finalFormat, setFinalFormat] = useState(tournament.finalFormat);
 
@@ -6190,9 +4787,6 @@ function ResetTournamentButton({ tournament, onReset }) {
   );
 }
 
-// Minting a token is idempotent (re-tapping "Condividi torneo" after a link
-// already exists just re-copies it) so an already-sent link never silently
-// breaks.
 function ShareTournamentControl({ tournament, onSetShareToken }) {
   const [copied, setCopied] = useState(false);
 
@@ -6205,13 +4799,6 @@ function ShareTournamentControl({ tournament, onSetShareToken }) {
   const handleCopy = () => {
     const token = tournament.shareToken || crypto.randomUUID();
     if (!tournament.shareToken) onSetShareToken(token);
-    // share.html is the stripped spectator build (see site/build.js): the
-    // same screen without the personal scorecard or its charting library
-    // behind it, ~400 KB instead of ~930 KB on a range with one bar of
-    // signal. Resolved relative to the current document so it works from
-    // both `/app/` and `/app/index.html`. index.html still handles
-    // ?share= itself, so links copied before this change keep working —
-    // they just download more than they need to.
     const url = `${new URL('share.html', window.location.href).href}?share=${token}`;
     navigator.clipboard.writeText(url);
     setCopied(true);
@@ -6234,10 +4821,6 @@ function ShareTournamentControl({ tournament, onSetShareToken }) {
   );
 }
 
-// Unlike the edit-participants-and-rebuild-bracket flow, this only ever sets
-// an `email` field on each participant — it never touches bracket structure,
-// so it works identically before, during, or after the tournament is live,
-// with no tournamentHasStarted gate.
 function ManageParticipantEmailsControl({ tournament, onSetParticipantEmails }) {
   const [emails, setEmails] = useState(() => Object.fromEntries(tournament.participants.map(p => [p.id, p.email || ''])));
 
@@ -6271,9 +4854,6 @@ function ManageParticipantEmailsControl({ tournament, onSetParticipantEmails }) 
   );
 }
 
-// Resizes and re-extracts the accent color client-side before ever touching
-// the network — the upload itself is always a small PNG, regardless of what
-// the organizer's phone camera originally produced.
 function LogoUpload({ tournament, userId, onSetLogo }) {
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -6299,9 +4879,6 @@ function LogoUpload({ tournament, userId, onSetLogo }) {
       const { error: uploadError } = await supabase.storage.from('tournament-logos').upload(path, blob, { upsert: true, contentType: 'image/png' });
       if (uploadError) throw uploadError;
       const { data: { publicUrl } } = supabase.storage.from('tournament-logos').getPublicUrl(path);
-      // Cache-bust: the path is fixed per tournament, so re-uploading at the
-      // same URL needs a changing query string or a stale cached image could
-      // keep being served after a real change.
       onSetLogo({ logoUrl: `${publicUrl}?v=${Date.now()}`, accentColor });
     } catch (err) {
       console.error('Errore caricamento logo', err);
@@ -6338,8 +4915,6 @@ function LogoUpload({ tournament, userId, onSetLogo }) {
   );
 }
 
-// A labelled stack of match cards — the section idiom every final-stage
-// block below uses.
 function Section({ title, children }) {
   return (
     <div className="flex flex-col gap-2">
@@ -6349,18 +4924,6 @@ function Section({ title, children }) {
   );
 }
 
-// The bracket itself plus whichever final-stage blocks the format calls for
-// — shared verbatim by the organizer's BracketScreen and the public
-// SharedTournamentScreen. Those two were near-identical copies, which is why
-// threading accentColor through the public page took two commits (8b67bcc
-// then 02cca67) and why the copies had already drifted on how the Lancaster
-// play-in renders. A spectator passes none of the handlers: they default to
-// no-ops, which is exactly what read-only means here.
-//
-// wildcardControl is the one genuine asymmetry — only the organizer can pick
-// a Lancaster wildcard; a spectator just sees the resulting play-in match.
-// Passing it as a node rather than a boolean keeps this component ignorant
-// of who's looking at it.
 function TournamentBody({
   tournament, accentColor = T.gold, focusRef = null, viewMode = 'bracket',
   onOpenMatch = () => {}, onOpenThreeFinal = () => {}, wildcardControl = null,
@@ -6460,34 +5023,17 @@ function BracketScreen({ tournament, onBack, onOpenMatch, onOpenThreeFinal, onDe
   );
 }
 
-// Lets a participant the organizer has given an email to identify
-// themselves on the public share page and score their own current match.
-// Reuses the exact MatchScreen the organizer's own app scores with —
-// keyboardScoring is always off here (that's a superuser convenience for
-// the organizer's own device). The only thing that differs from the
-// organizer's own scoring flow is where onComplete's result goes: instead
-// of applying directly to the bracket via applyMatchResult, it's stored as
-// a pending submission via submit_participant_match, and only actually
-// applied once the opponent's own submission is present and matches (see
-// the reconciliation effect in the root component).
 function ParticipantAccess({ tournament, token, onSubmitted }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [session, setSession] = useState(null); // { participantId, email, name }
+  const [session, setSession] = useState(null);
   const [submitted, setSubmitted] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
   const markerAtSubmitRef = useRef(null);
   const resetForMarkerRef = useRef(null);
-  // MatchScreen's onComplete fires after EVERY set, not just the final
-  // one (same as it does for the organizer's own scoring, where each call
-  // round-trips through applyMatchResult and re-renders with the updated
-  // match). There's no server-side bracket write to round-trip through
-  // here, so this local state plays that role instead — fed back into
-  // MatchScreen as `match` so unit-by-unit progress keeps advancing until
-  // the match actually reaches 'completed'.
   const [liveMatch, setLiveMatch] = useState(null);
 
   async function identify() {
@@ -6504,16 +5050,9 @@ function ParticipantAccess({ tournament, token, onSubmitted }) {
     setSession({ participantId: data[0].participant_id, email: email.trim(), name: name.trim() });
   }
 
-  // This is the one write in the app with no outbox behind it: a
-  // participant has no auth session, so there's no per-account queue to
-  // retry from (see the outbox note in README). That makes checking the
-  // RPC's error mandatory rather than optional — the archer is standing at
-  // an outdoor range on marginal signal, and "inviato" on their phone is
-  // the only evidence they have that the score left the device. It used to
-  // be shown unconditionally.
   async function handleComplete(updatedMatch, matchKey) {
     setLiveMatch(updatedMatch);
-    if (updatedMatch.status !== 'completed') return; // more sets to go
+    if (updatedMatch.status !== 'completed') return;
     const markerNow = tournament.pendingSubmissions?.[matchKey]?.[SUBMISSION_MISMATCH_KEY] || null;
     setBusy(true);
     const { error: rpcError } = await supabase.rpc('submit_participant_match', {
@@ -6566,16 +5105,8 @@ function ParticipantAccess({ tournament, token, onSubmitted }) {
   const pendingForMatch = matchKey ? tournament.pendingSubmissions?.[matchKey] : null;
   const alreadyPending = !!pendingForMatch?.[session.participantId];
   const marker = pendingForMatch?.[SUBMISSION_MISMATCH_KEY] || null;
-  // A marker that differs from the one standing when this archer last sent
-  // is a mismatch that happened AFTER their send — so it discarded it.
-  // Same marker means it's the one that asked them to re-enter, which
-  // their pending submission is already the answer to. Without this
-  // distinction the page either lies for a poll interval or nags for one.
   const discarded = !!marker && !alreadyPending && marker !== markerAtSubmitRef.current;
 
-  // The RPC failed and nothing reached Postgres. The scored match is still
-  // in local state, so offer it back rather than dropping it — there is no
-  // outbox behind this write to pick it up later.
   if (sendFailed && liveMatch && matchKey) {
     return (
       <div className="rounded-2xl p-3 flex flex-col gap-2 items-center text-center" style={{ background: T.surfaceAlt, border: `1px solid ${T.red}` }}>
@@ -6594,11 +5125,6 @@ function ParticipantAccess({ tournament, token, onSubmitted }) {
 
   if (ref && !alreadyPending && (!submitted || discarded)) {
     const resolved = resolveMatchRef(tournament, ref);
-    // Discovering a discard clears the match that was thrown away — once,
-    // keyed on the marker. Clearing it on every render instead would wipe
-    // each set the moment it was confirmed (confirming calls setLiveMatch,
-    // which re-renders while the banner is still up), so the archer could
-    // never get past set 1 of the re-entry they are being asked for.
     if (discarded && resetForMarkerRef.current !== marker) {
       resetForMarkerRef.current = marker;
       if (liveMatch) setLiveMatch(null);
@@ -6630,32 +5156,14 @@ function ParticipantAccess({ tournament, token, onSubmitted }) {
   );
 }
 
-// Public, no-login view of a tournament — mounted directly by entry.jsx
-// when the URL has ?share=<token>, bypassing AuthGate and every bit of
-// Supabase auth machinery entirely (a spectator's visit should never fire
-// an auth listener or session check). Polls get_shared_tournament() every
-// 5min until the tournament's first result lands, then every 45s, then
-// stops entirely once the tournament is complete (see `started`/`finished`
-// below) — and only touches state (and re-renders) when the row's
-// updated_at actually moved, so an unchanged bracket never visibly
-// flickers.
 export function SharedTournamentScreen({ token }) {
   const [tournament, setTournament] = useState(null);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
-  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'not-found'
-  // Tracks the last-seen updated_at outside React state so refresh() can
-  // compare against it without depending on (and thus staling on, or
-  // needing to nest a second setState inside a functional updater for)
-  // lastUpdatedAt itself — setTournament/setStatus/setLastUpdatedAt all
-  // fire together, in the same tick, whenever something actually changed.
+  const [status, setStatus] = useState('loading');
   const lastUpdatedRef = useRef(null);
 
   const refresh = useCallback(async () => {
     const { data, error } = await supabase.rpc('get_shared_tournament', { p_token: token });
-    // A transient network error leaves whatever's currently displayed
-    // alone and just retries next interval — only a successful call that
-    // genuinely finds no matching row means "not shared" (a failed
-    // request must never be treated the same as an invalid token).
     if (error) return;
     if (!data || data.length === 0) {
       setStatus('not-found');
@@ -6670,13 +5178,6 @@ export function SharedTournamentScreen({ token }) {
     }
   }, [token]);
 
-  // Nothing changes on a bracket before its first result, so polling every
-  // 45s from the moment the link is opened just burns requests on a page
-  // that hasn't moved yet — poll every 5min until tournamentHasStarted()
-  // flips true, then switch to 45s for the rest of the live event, and
-  // stop polling entirely once tournamentIsComplete() — a finished
-  // tournament has nothing left to change. The manual refresh icon still
-  // works after polling stops, in case a score gets corrected post-final.
   const started = tournament ? tournamentHasStarted(tournament) : false;
   const finished = tournament ? tournamentIsComplete(tournament) : false;
 
@@ -6729,10 +5230,6 @@ export function SharedTournamentScreen({ token }) {
   );
 }
 
-// Lets the scorer declare a walkover when one side withdraws or never
-// shows up, for a match that's already been fed (both sides assigned).
-// Collapsed by default and gated behind a per-side confirm tap so it can't
-// be triggered by accident during normal scoring.
 function WithdrawalControl({ match, onForfeit }) {
   const [confirmSlot, setConfirmSlot] = useState(null);
 
@@ -6755,11 +5252,6 @@ function WithdrawalControl({ match, onForfeit }) {
   );
 }
 
-// Lets the organizer bring one previously-eliminated competitor back into
-// the Lancaster final as a wildcard, challenging the 4th seed for their
-// ladder spot via a play-in match (see setLancasterWildcard). Collapsed by
-// default, same pattern as WithdrawalControl. Once picked, the play-in
-// itself is just a normal MatchCard — undo stays offered until it's scored.
 function LancasterWildcardControl({ tournament, finalStage, focusRef, onOpenPlayIn, onSetWildcard, onClearWildcard }) {
   if (finalStage.playIn) {
     return (
@@ -6773,10 +5265,6 @@ function LancasterWildcardControl({ tournament, finalStage, focusRef, onOpenPlay
   }
 
   if (finalStage.match1.status === 'completed') return null;
-  // With fewer than 4 competitors the ladder's 4th slot is empty, so match1
-  // is a bye — there is no 4th seed to challenge, and everyone still in the
-  // tournament is already on the ladder. Offering the wildcard here read
-  // the name off that empty slot and crashed the page.
   if (!finalStage.sides[3]) return null;
 
   return (
@@ -6805,12 +5293,6 @@ function LancasterWildcardControl({ tournament, finalStage, focusRef, onOpenPlay
   );
 }
 
-// Confirmed set/end history for a match, with tap-to-reopen correction.
-// recordUnit() already recomputes cumulative score from the full units
-// array regardless of which index changes, so "fixing a mistake" is just
-// resubmitting that one unit — no separate undo/audit data model needed.
-// The only recovery before this was wiping the entire bracket via "Reset
-// torneo", which throws away every other result along with the one typo.
 function UnitHistory({ units, formatDef, editingUnitIndex, onEdit }) {
   const played = units.map((u, i) => ({ u, i })).filter(({ u }) => u && u.totalA != null && u.totalB != null);
   if (played.length === 0) return null;
@@ -6851,17 +5333,7 @@ function ArrowsInputColumn({ label, needed, pending, onUndo }) {
   );
 }
 
-// Plays out any ordinary 2-way match, wherever it lives in the tournament
-// — a normal bracket position, the standard format's bronze match, the
-// threeway format's preliminary decider, or one of Lancaster's three
-// ladder matches. The caller resolves `match`+`title` from whatever
-// reference it's tracking and gets back just the updated match object via
-// onComplete — it decides how that propagates (see applyMatchResult).
 function MatchScreen({ match, title, formatId, onBack, onDone, onComplete, keyboardScoring }) {
-  // onDone is the "this match is over, where to next" action — distinct
-  // from onBack (the chevron, which can fire mid-match too). Falls back to
-  // onBack so callers that don't care about the distinction (non-superuser
-  // navigation) don't need to pass both.
   const finish = onDone || onBack;
   const formatDef = matchFormatDef(formatId);
   const needed = arrowsPerUnit(formatDef);
@@ -6872,10 +5344,6 @@ function MatchScreen({ match, title, formatId, onBack, onDone, onComplete, keybo
   const [activeSide, setActiveSide] = useState('A');
   const [shootA, setShootA] = useState([]);
   const [shootB, setShootB] = useState([]);
-  // Set when correcting an already-confirmed unit via UnitHistory, instead
-  // of scoring the live/next one. Takes priority over match.status ('shootoff'
-  // or 'completed') for which input UI shows — correcting a past unit is
-  // never itself a shoot-off.
   const [editingUnitIndex, setEditingUnitIndex] = useState(null);
   const isEditing = editingUnitIndex != null;
   const activeUnitIdx = isEditing ? editingUnitIndex : unitIdx;
@@ -6893,11 +5361,6 @@ function MatchScreen({ match, title, formatId, onBack, onDone, onComplete, keybo
     setPendingA([]); setPendingB([]); setActiveSide('A');
   }
 
-  // Undocumented keyboard mirror of the Keypad/undo/confirm buttons —
-  // only live in superuser mode (see keyToScore). Enter only fires the
-  // shortcut when the confirm button would itself be enabled; shoot-off
-  // still requires a manual "Vince X" tap since declaring a winner is a
-  // judgment call the keyboard shouldn't shortcut.
   useEffect(() => {
     if (!keyboardScoring || (match.status === 'completed' && !isEditing)) return;
     function handleKeyDown(e) {
@@ -6937,8 +5400,6 @@ function MatchScreen({ match, title, formatId, onBack, onDone, onComplete, keybo
     setPending(list => {
       if (list.length >= needed) return list;
       const next = [...list, { score, isX }];
-      // Auto-advance to the other side once this one's full, so the scorer
-      // doesn't have to remember to switch the toggle between sets.
       if (next.length === needed) setActiveSide(side === 'A' ? 'B' : 'A');
       return next;
     });
@@ -7058,11 +5519,6 @@ function MatchScreen({ match, title, formatId, onBack, onDone, onComplete, keybo
   );
 }
 
-// The threeway format's 3-way final: all 3 shoot every end simultaneously
-// until gold is decided (see record3WayUnit), then hands off to an
-// ordinary MatchScreen for the silver/bronze runoff between whoever's left
-// — that phase needs nothing special, it's just a normal match that starts
-// at a carried-over score.
 function ThreeWayFinalScreen({ tournament, onBack, onDone, onComplete, keyboardScoring }) {
   const finish = onDone || onBack;
   const formatDef = matchFormatDef(tournament.formatId);
@@ -7075,9 +5531,6 @@ function ThreeWayFinalScreen({ tournament, onBack, onDone, onComplete, keyboardS
   const [activeSide, setActiveSide] = useState(0);
   const [shootPending, setShootPending] = useState([[], [], []]);
 
-  // Same undocumented keyboard mirror as MatchScreen (see keyToScore).
-  // Skips entirely once we're in the runoff phase — that delegates to a
-  // real MatchScreen below, which gets its own keyboardScoring listener.
   useEffect(() => {
     if (!keyboardScoring || final.status === 'runoff' || final.status === 'completed') return;
     function handleKeyDown(e) {
@@ -7277,10 +5730,8 @@ function TorneiScreen({ tournaments, onNew, onOpen, onDelete }) {
   );
 }
 
-// ---------- root ----------
 
 export default function ArcheryScorecard() {
-  // undefined = auth still resolving, null = signed out, object = signed in
   const [authSession, setAuthSession] = useState(undefined);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -7291,7 +5742,7 @@ export default function ArcheryScorecard() {
   const [legacyData, setLegacyData] = useState(null);
   const [tournaments, setTournaments] = useState([]);
   const [activeTournamentId, setActiveTournamentId] = useState(null);
-  const [activeMatchRef, setActiveMatchRef] = useState(null); // { roundIdx, matchIdx }
+  const [activeMatchRef, setActiveMatchRef] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [superuser, setSuperuser] = useState(false);
   const [bracketCursor, setBracketCursor] = useState(null);
@@ -7302,12 +5753,6 @@ export default function ArcheryScorecard() {
     if (!ok) setSaveError(message);
   }, []);
 
-  // Superuser mode: desktop-only (real keyboard + pointer), toggled with
-  // "q". While on, opening a match keeps the bracket on screen and docks
-  // the scoring card next to it instead of navigating away — the bracket
-  // re-renders live as each end is saved, since match updates already flow
-  // straight back into tournament state (see applyMatchResult). Toggling
-  // mid-match folds/unfolds the split view instead of losing your place.
   useEffect(() => {
     function isDesktopEnv() {
       return typeof window !== 'undefined' && window.matchMedia
@@ -7335,11 +5780,6 @@ export default function ArcheryScorecard() {
 
   useEffect(() => { setBracketCursor(null); }, [activeTournamentId]);
 
-  // Superuser bracket navigation: ArrowUp/Down move a cursor through the
-  // playable matches (same order as the bracket screen lists them), Enter
-  // opens whichever one the cursor is on — docking it in the split view
-  // exactly like a click would (see onOpenMatch). Lets a whole round get
-  // scored without ever touching the mouse.
   useEffect(() => {
     if (!superuser || view !== 'bracket' || !activeTournament) return;
     function handleKeyDown(e) {
@@ -7380,10 +5820,6 @@ export default function ArcheryScorecard() {
   useEffect(() => {
     if (!userId) { setSessions([]); setTournaments([]); setLoaded(false); return; }
     let mounted = true;
-    // Retry anything left in the outbox from a previous offline session
-    // before loading — if the retry itself fails (still offline), applyPending
-    // below still overlays those edits onto what we loaded, so nothing appears
-    // to have reverted.
     flushPending(userId).then(() => {
       STORES.session.load(userId).then(s => {
         if (!mounted) return;
@@ -7399,10 +5835,6 @@ export default function ArcheryScorecard() {
     return () => { mounted = false; };
   }, [userId]);
 
-  // Connectivity can return mid-session (e.g. walking back into range of a
-  // signal) without a reload — retry the outbox as soon as it does, so a
-  // save made while offline doesn't just sit there until the tab is closed
-  // and reopened.
   useEffect(() => {
     if (!userId) return;
     function handleOnline() { flushPending(userId); }
@@ -7469,24 +5901,10 @@ export default function ArcheryScorecard() {
   const deleteTournament = useCallback((id) => {
     setTournaments(prev => prev.filter(t => t.id !== id));
     if (!userId) return;
-    // The logo is a Storage object, not part of the row, so deleting the
-    // tournament left it behind forever. Fire-and-forget and never surfaced:
-    // a failed cleanup is one stray file, not lost data, and it must not
-    // block or fail the delete itself. Removing a path that was never
-    // uploaded is a no-op server-side, so no need to check for one first.
     supabase.storage.from('tournament-logos').remove([`${userId}/${id}.png`]).catch(() => {});
     STORES.tournament.remove(userId, id).then(ok => flagSaveError(ok, 'Impossibile eliminare il torneo online: verrà ritentato da solo appena torna la connessione.'));
   }, [userId, flagSaveError]);
 
-  // Participants write their own match submissions directly via the
-  // submit_participant_match RPC — they have no Supabase Auth session of
-  // their own, so that write bypasses this app's local state entirely.
-  // While a tournament is open here, poll its own row every 30s for
-  // pendingSubmissions a participant may have added, and once both sides
-  // of a match agree (see unitsMatch above), apply the result through the
-  // exact same applyMatchResult() the organizer's own manual scoring uses
-  // — this is the only place bracket-shape knowledge lives, so it's
-  // reused rather than taught to SQL a second time.
   const lastPendingJsonRef = useRef('{}');
   useEffect(() => {
     if (!activeTournament || !userId) return;
@@ -7615,9 +6033,6 @@ export default function ArcheryScorecard() {
           );
           if (!superuser || !activeMatchRef) return bracket;
 
-          // Skip the trip back to the bracket entirely: jump straight to
-          // whatever's next to score, in the same order the arrow-key
-          // cursor uses, so scoring a whole round stays a one-click loop.
           const advance = () => {
             const next = nextPlayableRef(activeTournament, activeMatchRef);
             setActiveMatchRef(next);
@@ -7635,10 +6050,6 @@ export default function ArcheryScorecard() {
           ));
           if (!splitMatch) return bracket;
 
-          // Both panes scroll together as one page — the docked match card
-          // just sticks near the top of the viewport as you scroll, rather
-          // than carrying its own independent scroll region nested inside
-          // the page's, which is disorienting with two scrollbars active.
           return (
             <div className="flex flex-col lg:flex-row lg:items-start">
               <div className="flex-1 min-w-0">{bracket}</div>
@@ -7674,17 +6085,7 @@ export default function ArcheryScorecard() {
   );
 }
 
-// ---------- test-only exports ----------
-//
-// Named exports purely so `test/` can import the pure logic functions
-// directly (see test/load.cjs) without needing a browser, Supabase, or
-// React rendering — none of this is consumed by the app itself, which only
-// ever imports the default export (and SharedTournamentScreen) from
-// site/entry.jsx. Grouped here in one place, rather than scattered `export`
-// keywords throughout, so the tested surface is visible at a glance and
-// adding a function to it is a one-line change.
 export {
-  // personal scorecard: scoring + arrows
   ringGroupForScore, scoreRank, ringGeometry, scoreFromRadiusUnits,
   KEYPAD_LAYOUT, FACE_R, X_OUTER, RING_SPECS,
   keypadKeysFor,
@@ -7696,7 +6097,6 @@ export {
   flattenArrows, totalScore, xCount, arrowsShotCount, totalArrowsInRound,
   cumulativeScores, currentEndIndex, addArrow, undoLastArrow,
   computeGroupStats, groupStats,
-  // personal scorecard: sessions + personal bests
   sameRound, findPersonalBest, paceVsPB, createSession, sessionFlattenArrows,
   sessionTotalScore, sessionXCount, sessionArrowsShot,
   activeStageIndex, sessionAddArrow, sessionUndoLastArrow, sessionProgressLabel,
@@ -7704,44 +6104,33 @@ export {
   entryCountsForStats, sessionCountsForStats, sessionConfirmEnd,
   sessionDisplayName, stageEntries, normalizeSession, withSessionDate,
   roundShapeKey, matchedPreset, roundShapeLabel,
-  // personal scorecard: analysis
   describeBias, endRangeStats, scoreStdDevBySession, dispersionTrend,
   scoreDistribution, scoreByCondition, hitRateByColor, colorTrendByShape,
-  // conditions: indoor vs outdoor
   roundIsIndoor, sessionEnvironment, entryEnvironment, conditionDimensionsFor,
   emptyConditions, ENVIRONMENTS, LIGHT_LEVELS, CONDITION_DIMENSIONS, CONDITION_TAGS,
-  // round picker: which faces suit which bow
   roundSuitsBow, roundsForBow, groupRounds, RECURVE_BOWS, BOW_TYPES, NEW_SESSION_STEPS,
   ROUND_TYPES, ROUND_GROUPS,
   bestByShape, sessionInsight,
-  // personal scorecard: group model + uncertainty
   separateFlyers, expectedScorePerArrow, pointsBreakdown, angularDispersionMrad,
   angularByShape, quantile, linearFit, trendVerdict, avgTrendWithBands,
   consistencyTrend,
-  // personal scorecard: volume, contrasts, rhythm
   weeklyVolume, weekStartOf, daysSinceLastSession, meanWithError, contrastGroups,
   typeContrast, arrowPositionStats, xRateTrend, normalizeLocationKey,
   scoreByLocation, endDurations, paceContrast, paceTrend, ownMatchRecord,
-  // offline outbox
   readPending, writePending, setPending, clearPending, applyPending,
   adoptLegacyPending,
-  // tournaments: bracket engine
   matchFormatDef, arrowsPerUnit, standardSeedOrder, emptyMatch, finalFormatDef,
   buildBracket, makeMatch, propagateWinner, fillMatchSlot, resolveByeIfLonely,
   seedLancasterSides, seedLancasterLadder, eligibleLancasterWildcards,
   setLancasterWildcard, clearLancasterWildcard, createTournament,
   normalizeTournament, rebuildTournamentBracket, resetTournamentBracket,
-  // tournaments: match scoring
   sumArrows, recordUnit, recordShootOff, forfeitMatch, sumThreeWayPoints,
   record3WayUnit, record3WayShootOff, startThreeWayRunoff,
   applyThreeWayRunoffUpdate, matchHasResult, currentUnitIndex, sideLabel,
   roundName, trueRoundCount,
-  // tournaments: refs + state derivation
   resolveMatchRef, refEquals, refKey, flatMatchRefs, isRefPlayable,
   nextPlayableRef, applyMatchResult, tournamentIsComplete, tournamentPodium,
   tournamentHasStarted, winnerOf, loserOf,
-  // tournaments: participant self-scoring
   unitsMatch, rebuildMatchFromUnits, reconcilePendingSubmissions, SUBMISSION_MISMATCH_KEY,
-  // components, for the DOM tests in test/ (see test/dom.cjs)
   AuthGate, ConditionsEditor, NewSessionScreen, Keypad,
 };

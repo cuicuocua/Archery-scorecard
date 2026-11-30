@@ -28,8 +28,6 @@ describe('buildBracket — standard format', () => {
     assert.equal(rounds[0].length, 4);
     const byes = rounds[0].filter(match => match.status === 'bye');
     assert.equal(byes.length, 3, '8-slot bracket with 5 real entrants should have 3 byes in round 0');
-    // Top seed (seed 1) must get a bye and the win should already be
-    // propagated into round 1 without anyone needing to "play" it.
     const topSeedMatch = rounds[0].find(mt => mt.slotA && mt.slotA.seed === 1);
     assert.equal(topSeedMatch.status, 'bye');
     assert.equal(topSeedMatch.winnerSlot, 'A');
@@ -84,7 +82,6 @@ describe('buildBracket — lancaster format', () => {
     assert.equal(rounds.length, 0);
     assert.equal(finalStage.sides[0].seed, 1);
     assert.equal(finalStage.sides[3].seed, 4);
-    // match1 = 4th vs 3rd, match2/match3 pre-filled with 2nd/1st waiting on the chain
     assert.equal(finalStage.match1.slotA.seed, 4);
     assert.equal(finalStage.match1.slotB.seed, 3);
     assert.equal(finalStage.match2.slotA.seed, 2);

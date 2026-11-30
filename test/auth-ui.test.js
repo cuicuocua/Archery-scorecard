@@ -1,16 +1,10 @@
-// AuthGate's error branch, rendered.
-//
-// It used to collapse every sign-in failure into "Email o password errati",
-// including a request that never left the device. On a range with no signal
-// that told a scorer their password was wrong and sent them looking for the
-// wrong fix on competition morning.
+const NOTES = "code-notes/test/auth-ui.test.js.md";
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { React, mount, stubRpc, loadScorecardModule, window } = require('./dom.cjs');
 
 const m = loadScorecardModule();
 
-// supabase-js posts to /auth/v1/token, not /rpc/*, so route on the path.
 function stubAuth(outcome) {
   globalThis.fetch = window.fetch = () => {
     if (outcome === 'offline') return Promise.reject(new TypeError('Failed to fetch'));

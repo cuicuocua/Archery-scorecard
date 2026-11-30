@@ -1,13 +1,10 @@
-// Driving the real wizard, because the ordering of its steps and the
-// filtering of its list only exist in the component.
+const NOTES = "code-notes/test/round-picker-ui.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { React, mount, loadScorecardModule } = require('./dom.cjs');
 
 const m = loadScorecardModule();
 
-// Returns the mounted wizard plus whatever it eventually creates, so a test
-// can walk all the way to "Inizia volée" and inspect the session.
 function mountWizard() {
   const box = { created: null };
   const ui = mount(React.createElement(m.NewSessionScreen, {
@@ -17,20 +14,15 @@ function mountWizard() {
   return { ui, box };
 }
 
-// A round button's text is its label with the summary line glued straight
-// on, and several labels are prefixes of others ("Vegas 3 punti" of "Vegas
-// 3 punti (compound)"). The summary always opens with the distance, so a
-// digit right after the label is the boundary that tells them apart.
 const roundButton = (ui, label) => ui.buttons().find(
   b => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\d`).test(b));
 const hasRound = (ui, label) => !!roundButton(ui, label);
 function clickRound(ui, label) {
   const full = roundButton(ui, label);
   if (!full) throw new Error(`no round ${JSON.stringify(label)}; have: ${JSON.stringify(ui.buttons())}`);
-  return ui.click(full); // exact text now, so no prefix can steal the click
+  return ui.click(full);
 }
 
-// type -> bow, the two steps every test has to get past.
 function startWith(bowLabel) {
   const { ui, box } = mountWizard();
   ui.click('Allenamento');
@@ -69,8 +61,6 @@ describe('the round list answers the bow it was given', () => {
     ui.unmount();
   });
 
-  // Vegas is shot on the same paper by both bows and scored differently,
-  // so each has its own entry and each archer should see only theirs.
   it('gets the compound Vegas, not the recurve one', () => {
     const { ui } = startWith('Compound');
     assert.ok(hasRound(ui, 'Vegas 3 punti (compound)'), 'compound shoots Vegas too');
@@ -100,8 +90,6 @@ describe('the round list answers the bow it was given', () => {
     ui.unmount();
   });
 
-  // FITARCO Libro 2 art. 4.5.1.7 — barebow's own outdoor round, and the
-  // only one the rules give to a single division.
   it('and gets its own 50m round outdoors, which nobody else sees', () => {
     const { ui } = startWith('Nudo');
     assert.ok(hasRound(ui, 'Targa 50m — arco nudo'), 'barebow shoots 50m on the 122cm face');
@@ -162,13 +150,11 @@ describe('the other bow’s faces stay reachable', () => {
     ui.unmount();
   });
 
-  // Going back to correct the bow must not hide a round that is already
-  // ticked, or the tick becomes invisible and the screen looks empty.
   it('auto-opens the submenu when the round already chosen is on the wrong side', () => {
     const { ui } = startWith('Ricurvo');
     clickRound(ui, 'Vegas 3 punti');
-    ui.click('Indietro');      // back to the round list
-    ui.click('Indietro');      // back to the bow
+    ui.click('Indietro');
+    ui.click('Indietro');
     ui.click('Compound');
     assert.ok(hasRound(ui, 'Vegas 3 punti'),
       'the still-selected round must stay on screen after the bow changes under it');

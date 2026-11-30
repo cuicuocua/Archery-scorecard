@@ -1,7 +1,4 @@
-// The keypad is a component, and the bug it had was invisible to the
-// pure-logic suite: it rendered every key from 10 down to 1 whatever face
-// the round was shot on, so an archer on a 40cm triple could tap a 3 that
-// the paper cannot award. Tapping the face had always refused those.
+const NOTES = "code-notes/test/keypad-ui.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { React, mount, loadScorecardModule } = require('./dom.cjs');
@@ -40,8 +37,6 @@ describe('the keypad shows the keys the face can award', () => {
     ui.unmount();
   });
 
-  // The v1.28 fix, seen from the other end: the standard 80cm face has to
-  // offer the low rings, because it prints them.
   it('offers 1 to 4 on the standard 80cm face', () => {
     const { ui, labels } = keys(FULL_80);
     assert.ok(labels.includes('4') && labels.includes('1'), `got ${labels.join(',')}`);
@@ -68,8 +63,6 @@ describe('the keypad shows the keys the face can award', () => {
     ui.unmount();
   });
 
-  // Tournament match scoring stores no ring class, so it must keep the
-  // full keypad rather than silently losing keys.
   it('falls back to the full layout when given no round', () => {
     const { ui, labels } = keys(undefined);
     assert.equal(labels.length, 12);

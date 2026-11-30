@@ -1,6 +1,4 @@
-// The screen the complaint was about: after finishing a round, the app
-// asked about wind and the position of the sun regardless of whether the
-// round had been shot in a hall.
+const NOTES = "code-notes/test/conditions-ui.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { React, mount, loadScorecardModule } = require('./dom.cjs');
@@ -18,8 +16,6 @@ function sessionOf(round, conditions) {
   };
 }
 
-// ConditionsEditor is controlled by its parent, so the test holds the state
-// the real screens hold and exposes the latest value for assertions.
 function mountEditor(initial) {
   const box = { session: initial };
   function Harness() {
@@ -86,8 +82,6 @@ describe('a session with no stored environment is read off its shape', () => {
 });
 
 describe('correcting the environment', () => {
-  // 18m shot on the field in summer: the shape says hall, the archer says
-  // otherwise, and the archer wins.
   it('switching an indoor-shaped session to outdoor brings back wind and sun', () => {
     const { ui, box } = mountEditor(sessionOf(INDOOR_18, { environment: 'indoor' }));
     assert.ok(!ui.has('Vento'), 'fixture: should start indoors');
@@ -99,8 +93,6 @@ describe('correcting the environment', () => {
     ui.unmount();
   });
 
-  // Answers that cannot be true in the new environment are dropped rather
-  // than left in the record for the analysis to average over later.
   it('switching to indoor clears the wind, the sun and the rain tag', () => {
     const { ui, box } = mountEditor(sessionOf(TARGA_70, {
       environment: 'outdoor', wind: 'forte', sun: 'controluce', tags: ['pioggia', 'freddo'],

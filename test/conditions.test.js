@@ -1,7 +1,4 @@
-// Which conditions are worth asking about depends on where the round was
-// shot. Wind and sun don't exist in a hall; hall lighting doesn't exist on
-// a field. Every indoor session used to be followed by four questions with
-// no possible answer.
+const NOTES = "code-notes/test/conditions.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
@@ -37,8 +34,6 @@ describe('sessionEnvironment', () => {
     assert.equal(m.sessionEnvironment(sessionOf([TARGA_70])), 'outdoor');
   });
 
-  // The archer's own answer always wins: 18m shot on the field in summer is
-  // outdoor however much its shape looks like a hall round.
   it('an explicit answer overrides the shape, both ways', () => {
     assert.equal(m.sessionEnvironment(sessionOf([INDOOR_18], { environment: 'outdoor' })), 'outdoor');
     assert.equal(m.sessionEnvironment(sessionOf([TARGA_70], { environment: 'indoor' })), 'indoor');
@@ -104,8 +99,6 @@ describe('createSession defaults the environment from the round that was picked'
     assert.equal(s.conditions.environment, 'outdoor');
   });
 
-  // "Personalizzata" has no category worth trusting, so it falls back to
-  // the shape it was given.
   it('a custom round falls back to its shape', () => {
     const indoorish = m.createSession(round('custom', 'Personalizzata', [INDOOR_18]), {});
     const outdoorish = m.createSession(round('custom', 'Personalizzata', [TARGA_70]), {});
@@ -126,10 +119,6 @@ describe('scoreByCondition buckets the new dimension like any other', () => {
     conditions: { ...m.emptyConditions(), environment: 'indoor', light },
     ends: [{ index: 0, arrows: [{ score, isX: false, x: null, y: null }] }],
   });
-  // Rows come back keyed by the option's LABEL, and a bucket is only
-  // reported once it has MIN_SESSIONS_PER_CONDITION sessions behind it —
-  // the gate that stopped single sessions being drawn as if they were a
-  // measurement. Three each, so both survive it.
   const rows = m.scoreByCondition(
     [shot('buona', 10), shot('buona', 10), shot('buona', 10),
      shot('fioca', 4), shot('fioca', 4), shot('fioca', 4)], 'light');

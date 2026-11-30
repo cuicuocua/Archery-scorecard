@@ -1,17 +1,10 @@
-// A sweep, not a unit test. The 80cm scoring bug (v1.28) survived a suite
-// with 280 passing tests because every test of scoreFromRadiusUnits fed it
-// a hand-written ring class, and every test of ROUND_TYPES checked the
-// data. Nobody ever bound the two: no test asked "what does THIS preset
-// actually score". These do, for every preset, so a round whose face and
-// whose scoring disagree cannot ship again.
+const NOTES = "code-notes/test/preset-scoring-sweep.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
 
-// Every stage of every preset, flattened, with enough context to name it in
-// a failure message.
 const STAGES = m.ROUND_TYPES.flatMap(r =>
   r.stages.map((st, i) => ({
     id: r.id,
@@ -22,8 +15,6 @@ const STAGES = m.ROUND_TYPES.flatMap(r =>
     geom: m.ringGeometry(m.roundRingClass(st)),
   })));
 
-// The scores a face can actually produce, by walking the radius from the
-// centre out past the edge of the paper.
 function reachableScores(ringClass) {
   const out = new Set();
   for (let d = 0; d <= m.FACE_R + 5; d += 0.25) out.add(m.scoreFromRadiusUnits(d, ringClass).score);
@@ -42,7 +33,6 @@ describe('every preset scores the face it says it has', () => {
       const outermost = s.geom.specs
         .filter(x => x.score >= s.geom.minRing)
         .reduce((a, b) => (a.outer > b.outer ? a : b));
-      // Just inside that ring's outer edge — the last radius that still counts.
       assert.equal(m.scoreFromRadiusUnits(outermost.outer - 0.5, s.ringClass).score, s.geom.minRing,
         `${s.label}: an arrow on the outermost scoring ring must score ${s.geom.minRing}`);
     });
@@ -51,8 +41,6 @@ describe('every preset scores the face it says it has', () => {
       assert.equal(m.scoreFromRadiusUnits(m.FACE_R + 1, s.ringClass).score, 0);
     });
 
-    // The bug that started this: a face silently unable to produce scores
-    // that its rings plainly show.
     it(`${s.where}: produces every score from 10 down to ${s.geom.minRing}`, () => {
       const reachable = reachableScores(s.ringClass);
       for (let score = 10; score >= s.geom.minRing; score--) {
@@ -71,10 +59,6 @@ describe('every preset scores the face it says it has', () => {
 });
 
 describe('the keypad offers exactly what the face can produce', () => {
-  // FITARCO Libro 2 art. 7.2.2.1, on the indoor triples: "la bassa zona di
-  // punteggio è pertanto il sei (Azzurro)". On a face whose lowest printed
-  // ring is 6, a 5 is not a bad arrow — it is an arrow that cannot exist,
-  // and a keypad that accepts one records a score no judge could award.
   for (const s of STAGES) {
     it(`${s.where}: no key scores below ${s.geom.minRing}`, () => {
       const offered = m.keypadKeysFor(s.round).filter(k => k.score > 0).map(k => k.score);
@@ -129,8 +113,6 @@ describe('the presets do not collide with each other', () => {
     for (const r of m.ROUND_TYPES.filter(x => !x.editable)) {
       for (const st of r.stages) {
         const key = `${m.roundShapeKey(st)}|${st.arrowsPerEnd * st.ends}`;
-        // Multi-stage rounds legitimately repeat a shape; only whole
-        // single-stage presets must be distinguishable from one another.
         if (r.stages.length > 1) continue;
         assert.ok(!seen.has(key), `${r.id} is indistinguishable from ${seen.get(key)}`);
         seen.set(key, r.id);

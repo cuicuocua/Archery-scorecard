@@ -1,10 +1,4 @@
-// The participant-submission path: the only way someone who is not the
-// organizer can move the bracket, and — until these tests — the only
-// substantial logic in the app with no coverage at all.
-//
-// Two silent-failure bugs lived here. Both are asserted against below:
-// a submission that is thrown away used to leave no trace, so the archer's
-// phone kept saying "inviato" for a score that was never recorded.
+const NOTES = "code-notes/test/participant-submissions.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
@@ -25,7 +19,6 @@ function twoPlayerTournament() {
   });
 }
 
-// A completed match where A wins every set.
 function playedMatch(match, bScore = 5) {
   let out = match;
   for (let u = 0; u < fd.units && out.status !== 'completed'; u++) {
@@ -65,7 +58,7 @@ describe('reconcilePendingSubmissions — the archers disagree', () => {
   it('records a marker instead of discarding both in silence', () => {
     const t = twoPlayerTournament();
     const mine = playedMatch(t.rounds[0][0], 5);
-    const theirs = playedMatch(t.rounds[0][0], 7);   // same winner, different arrows
+    const theirs = playedMatch(t.rounds[0][0], 7);
     const out = m.reconcilePendingSubmissions(t, {
       [MATCH_KEY]: { p0: submission(mine), p1: submission(theirs) },
     }, '2026-01-01T12:00:00.000Z');
@@ -87,10 +80,6 @@ describe('reconcilePendingSubmissions — the archers disagree', () => {
     assert.equal(out.pendingSubmissions[MATCH_KEY][MISMATCH], '2026-01-01T12:00:00.000Z');
   });
 
-  // The marker shares the object with participant ids, because the SQL
-  // function merges new submissions in by id. It must never be counted as
-  // an archer, or one re-submission would look like two and reconcile
-  // against itself.
   it('is not mistaken for a participant on the next attempt', () => {
     const t = twoPlayerTournament();
     const played = playedMatch(t.rounds[0][0]);

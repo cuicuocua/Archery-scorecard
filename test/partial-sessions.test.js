@@ -1,13 +1,9 @@
-// Closing a scoring session before it's finished, and how the arrows that
-// were shot count afterwards.
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
 
-// 3 arrows/end x 6 ends = 18 arrows, so the 12-arrow stats floor sits
-// inside the round and can be crossed in both directions.
 const ROUND_DEF = { id: 'r', stages: [{ distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 6 }] };
 const TWO_STAGE = {
   id: 'wa', stages: [
@@ -92,8 +88,6 @@ describe('what a partial counts for', () => {
     assert.equal(m.entryIsRankable(entriesOf(done)[0]), true);
   });
 
-  // Abandoning a multi-distance round part-way doesn't un-shoot the
-  // distances already finished.
   it('a finished stage inside a partial session is still a rankable round', () => {
     const partial = m.closeSessionEarly(shoot(m.createSession(TWO_STAGE, {}), 15 + 6));
     const [first, second] = entriesOf(partial);
@@ -124,11 +118,10 @@ describe('personal bests ignore partial rounds', () => {
 
 describe('bestByShape', () => {
   it('averages over partials but takes the record only from finished rounds', () => {
-    const partial = m.closeSessionEarly(shoot(m.createSession(ROUND_DEF, {}), 12, 10)); // 10.00/arrow
-    const full = shoot(m.createSession(ROUND_DEF, {}), 18, 7);                          // 7.00/arrow
+    const partial = m.closeSessionEarly(shoot(m.createSession(ROUND_DEF, {}), 12, 10));
+    const full = shoot(m.createSession(ROUND_DEF, {}), 18, 7);
     const [row] = m.bestByShape(m.stageEntries([partial, full]).filter(m.entryCountsForStats));
     assert.equal(row.best, 7, 'the record comes from the finished round, not the hot partial');
-    // arrow-weighted: (12*10 + 18*7) / 30
     assert.ok(Math.abs(row.avg - (12 * 10 + 18 * 7) / 30) < 1e-9, 'the partial still moves the average');
   });
 

@@ -1,12 +1,4 @@
-// End-to-end drives of the bracket engine: rather than asserting on one
-// function's output, each test plays a whole tournament the way a scorer
-// would — repeatedly open whatever the bracket says is playable, score it,
-// hand the result back — until nothing is playable. That loop is the only
-// thing that surfaces a deadlock, which is how a bracket bug actually
-// presents: not an exception, just a tournament that can never finish.
-//
-// The rest of this suite tests functions in isolation; this file exists
-// because the engine's failure mode is emergent.
+const NOTES = "code-notes/test/bracket-engine.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
@@ -26,7 +18,6 @@ function newTournament(finalFormat, n) {
   });
 }
 
-// Side A always outscores B, so every match has a decisive winner.
 function playMatch(match) {
   let match_ = match;
   for (let u = 0; u < fd.units && match_.status !== 'completed'; u++) {
@@ -70,10 +61,6 @@ describe('every final format plays to a podium at every field size', () => {
   }
 });
 
-// A field of 3 leaves an empty bracket slot, which is a bye — and a bye is
-// never *played*. Both custom final formats used to seed their final stage
-// when a match completed, so the bye never seeded its side and the
-// tournament ran out of playable matches with nobody on the podium.
 describe('a field of 3 — the bye that is never played', () => {
   for (const finalFormat of ['threeway', 'lancaster']) {
     it(`${finalFormat} awards three distinct places and no fourth`, () => {
@@ -91,13 +78,11 @@ describe('a field of 3 — the bye that is never played', () => {
   });
 });
 
-// Correcting a confirmed set can change who won. Everything downstream of
-// that match is then holding a result that belongs to someone no longer in it.
 describe('correcting a confirmed set cascades through the draw', () => {
   const corrected = () => {
     const t0 = playThrough('standard', 4);
     let sf = t0.rounds[0][0];
-    for (let u = 0; u < 3; u++) {                      // flip the semifinal: B now wins
+    for (let u = 0; u < 3; u++) {
       sf = m.recordUnit(sf, fd, u, 'A', Array(arrows).fill(5));
       sf = m.recordUnit(sf, fd, u, 'B', Array(arrows).fill(10));
     }
@@ -118,8 +103,6 @@ describe('correcting a confirmed set cascades through the draw', () => {
     assert.equal(t1.thirdPlaceMatch.slotA?.id, m.loserOf(sf).id);
   });
 
-  // The reason invalidation is gated on the winner actually changing: a
-  // scorer re-confirming what they already entered must not wipe the draw.
   it('re-confirming an unchanged result preserves the played final', () => {
     const { t0 } = corrected();
     const t2 = m.applyMatchResult(t0, { kind: 'round', roundIdx: 0, matchIdx: 0 }, t0.rounds[0][0]);
@@ -128,9 +111,6 @@ describe('correcting a confirmed set cascades through the draw', () => {
   });
 });
 
-// The 3-way final's silver/bronze runoff starts at the set points the two
-// archers already earned against each other. recordUnit rebuilds cumSp from
-// the units array, so the carry-over has to survive the first end recorded.
 describe('the 3-way final runoff carries its set points', () => {
   it('a seeded runoff still holds its lead after one end', () => {
     let t = newTournament('threeway', 4);
@@ -139,7 +119,7 @@ describe('the 3-way final runoff carries its set points', () => {
         t = m.applyMatchResult(t, r, playMatch(m.resolveMatchRef(t, r).match));
       }
     }
-    const endWinner = [0, 1, 2, 0, 0];   // spread the ends so the two non-winners carry points
+    const endWinner = [0, 1, 2, 0, 0];
     let f = t.finalStage.final;
     for (let u = 0; u < 5 && ['pending', 'in_progress'].includes(f.status); u++) {
       [0, 1, 2].forEach(i => { f = m.record3WayUnit(f, fd, u, i, Array(arrows).fill(i === endWinner[u] ? 10 : 5)); });
@@ -156,9 +136,6 @@ describe('the 3-way final runoff carries its set points', () => {
   });
 });
 
-// A participant submission is replayed onto the bracket's own match, so the
-// only thing taken from it is the arrow scores. Everything else — who won,
-// who is even in the match — is re-derived.
 describe('a participant submission is replayed, never trusted', () => {
   const setup = () => {
     const t = newTournament('standard', 2);

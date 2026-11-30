@@ -20,7 +20,7 @@ Build with `npm run build`.
 - Rounds are scoped by bow (v1.26). A round carrying `bows: [...]` is only
   offered to those bows; an untagged one is offered to all. **Tag a round
   only where FITARCO's Regolamento Tecnico Libro 2 ties its face to a
-  division independently of AGE CLASS**, and cite the article in a comment.
+  division independently of AGE CLASS**, and cite the article in the round's `source` field.
   Two cases qualify today: indoors, art. 7.2.2.3's table gives the 10-ring
   two diameters ("10 Compound" 3cm/2cm vs "10 Arco Olimpico" 6cm/4cm,
   i.e. `COMPOUND_TEN_SCALE`) with no third row, so Arco Nudo scores as

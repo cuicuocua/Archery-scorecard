@@ -1,9 +1,10 @@
+const NOTES = "code-notes/test/threeway-final.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
-const individual = m.matchFormatDef('individual'); // 3 arrows/unit, first to 6 SP, 5 units
+const individual = m.matchFormatDef('individual');
 
 function baseFinal() {
   return {
@@ -17,7 +18,7 @@ describe('sumThreeWayPoints', () => {
     const units = [
       { sps: [2, 0, 0] },
       { sps: [1, 1, 0] },
-      null, // an unplayed unit shouldn't blow this up
+      null,
     ];
     assert.deepEqual(m.sumThreeWayPoints(units), [3, 1, 0]);
   });
@@ -26,9 +27,9 @@ describe('sumThreeWayPoints', () => {
 describe('record3WayUnit', () => {
   it('gives the sole leader 2 points, ties split 1 each', () => {
     let final = baseFinal();
-    final = m.record3WayUnit(final, individual, 0, 0, [10, 10, 10]); // A: 30
-    final = m.record3WayUnit(final, individual, 0, 1, [9, 9, 9]);   // B: 27
-    final = m.record3WayUnit(final, individual, 0, 2, [9, 9, 9]);   // C: 27, tied for 2nd (not relevant to sp)
+    final = m.record3WayUnit(final, individual, 0, 0, [10, 10, 10]);
+    final = m.record3WayUnit(final, individual, 0, 1, [9, 9, 9]);
+    final = m.record3WayUnit(final, individual, 0, 2, [9, 9, 9]);
     assert.deepEqual(final.cumSp, [2, 0, 0]);
   });
 
@@ -51,7 +52,7 @@ describe('record3WayUnit', () => {
   it('declares gold outright once one side alone reaches setPointsToWin (6)', () => {
     let final = baseFinal();
     for (let i = 0; i < 3; i++) {
-      final = m.record3WayUnit(final, individual, i, 0, [10, 10, 10]); // A always wins the end outright
+      final = m.record3WayUnit(final, individual, i, 0, [10, 10, 10]);
       final = m.record3WayUnit(final, individual, i, 1, [1, 1, 1]);
       final = m.record3WayUnit(final, individual, i, 2, [1, 1, 1]);
     }
@@ -63,7 +64,6 @@ describe('record3WayUnit', () => {
 
   it('goes to shootoff3 among just the tied leaders once every unit is exhausted', () => {
     let final = baseFinal();
-    // 5 units, every one a 3-way tie for the lead -> 1-1-1 each unit -> 5-5-5 after 5 units
     for (let i = 0; i < 5; i++) {
       final = m.record3WayUnit(final, individual, i, 0, [9, 9, 9]);
       final = m.record3WayUnit(final, individual, i, 1, [9, 9, 9]);
@@ -76,28 +76,16 @@ describe('record3WayUnit', () => {
 });
 
 describe('startThreeWayRunoff — carries over literal 3-way cumSp, not a recomputed score', () => {
-  // Regression test: earlier this replayed raw arrows through the 2-way
-  // engine for the two non-gold sides, which could produce a completely
-  // different number than what they'd actually earned in the 3-way phase
-  // — e.g. two sides that were never simultaneously tied for the lead
-  // against each other would recompute as 0-0 even if their raw arrow
-  // totals would have given one of them a "win" head-to-head.
   it('runoff starts at the exact cumSp the two silver/bronze contenders already had', () => {
     let final = baseFinal();
-    // Unit 0: A wins outright (2-0-0). Unit 1: B and C tie for 2nd/3rd
-    // lead against each other while A is elsewhere — a case where B and C
-    // never contested the lead against each other head-to-head.
     final = m.record3WayUnit(final, individual, 0, 0, [10, 10, 10]);
     final = m.record3WayUnit(final, individual, 0, 1, [1, 1, 1]);
     final = m.record3WayUnit(final, individual, 0, 2, [1, 1, 1]);
-    // cumSp so far: [2, 0, 0]
     final = m.record3WayUnit(final, individual, 1, 0, [1, 1, 1]);
     final = m.record3WayUnit(final, individual, 1, 1, [9, 9, 9]);
     final = m.record3WayUnit(final, individual, 1, 2, [9, 9, 9]);
-    // unit 1: B and C tie for the lead (1-1), A trails -> cumSp [2, 1, 1]
     assert.deepEqual(final.cumSp, [2, 1, 1]);
 
-    // Force gold decided by pushing A further ahead without touching B/C's relative standing
     for (let i = 2; i < 4; i++) {
       final = m.record3WayUnit(final, individual, i, 0, [10, 10, 10]);
       final = m.record3WayUnit(final, individual, i, 1, [1, 1, 1]);
@@ -105,8 +93,6 @@ describe('startThreeWayRunoff — carries over literal 3-way cumSp, not a recomp
     }
     assert.equal(final.status, 'runoff');
     assert.equal(final.goldSlot, 0);
-    // B and C both had cumSp of 1 in the 3-way phase — the runoff must
-    // start there, not at some recomputed head-to-head number.
     assert.equal(final.runoff.cumSpA, 1);
     assert.equal(final.runoff.cumSpB, 1);
     assert.deepEqual([final.runoff.sideA, final.runoff.sideB].sort(), [1, 2]);
@@ -135,7 +121,7 @@ describe('applyThreeWayRunoffUpdate', () => {
       final = m.record3WayUnit(final, individual, i, 2, [1, 1, 1]);
     }
     assert.equal(final.status, 'runoff');
-    const completedRunoff = m.forfeitMatch(final.runoff, 'B'); // sideB (index 2, "C") wins
+    const completedRunoff = m.forfeitMatch(final.runoff, 'B');
     const after = m.applyThreeWayRunoffUpdate(final, completedRunoff);
     assert.equal(after.status, 'completed');
     assert.equal(after.silverSlot, final.runoff.sideB);

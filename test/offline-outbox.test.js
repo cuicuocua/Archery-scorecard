@@ -1,12 +1,10 @@
+const NOTES = "code-notes/test/offline-outbox.test.js.md";
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
 
-// The outbox is keyed per account: every entry point takes the signed-in
-// user's id, so two archers sharing a device never replay each other's
-// queued writes. Fixtures below use two distinct ids wherever that matters.
 const U = 'user-a';
 const OTHER = 'user-b';
 
@@ -41,9 +39,6 @@ describe('offline outbox (readPending/writePending/setPending/clearPending)', ()
     assert.deepEqual(m.readPending(U), {});
   });
 
-  // The reason the key is scoped at all: on a shared device, one archer's
-  // queued writes used to be replayed under whoever signed in next, landing
-  // in the wrong account.
   it("one account's queued writes are invisible to another on the same device", () => {
     m.setPending(U, 'session', 's1', 'upsert', { id: 's1', total: 999 });
     assert.deepEqual(m.readPending(OTHER), {});
@@ -68,10 +63,6 @@ describe('applyPending — overlays outbox writes onto freshly-loaded remote dat
     global.localStorage.clear();
   });
 
-  // applyPending resolves normalize from the kind rather than taking it as an
-  // argument, so overlaid items come back normalized — a session gains its
-  // `stages` wrapper. Assertions below check the fields under test rather
-  // than the whole object.
   it('overlays a pending upsert for an item the server also returned (outbox wins)', () => {
     m.setPending(U, 'session', 's1', 'upsert', { id: 's1', total: 999 });
     const loaded = [{ id: 's1', total: 10 }, { id: 's2', total: 20 }];

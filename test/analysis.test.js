@@ -1,18 +1,10 @@
-// The analysis layer: the group model, the uncertainty helpers, and the
-// aggregates that read data the app was already collecting but never used.
+const NOTES = "code-notes/test/analysis.test.js.md";
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadScorecardModule } = require('./load.cjs');
 
 const m = loadScorecardModule();
 
-// ---------- fixtures ----------
-//
-// x/y are normalized to the radius of the face the arrow was shot at, which
-// for a multi-spot round is the SPOT's radius, not the sheet's. Two helpers
-// so a fixture can't silently halve every distance in a test: `at` for a
-// 40cm single face (20cm radius), `atSpot` for a spot of a 40cm triple
-// (10cm radius).
 const SINGLE = { distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 2, spotLayout: 'single', ringClass: 'full' };
 const TRIPLE = { distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 2, spotLayout: 'vertical3', ringClass: 'spot6R' };
 
@@ -50,8 +42,6 @@ describe('quantile', () => {
 });
 
 describe('endRangeStats', () => {
-  // The old min-max band could only widen as sessions accumulated, so a
-  // well-shot round shape looked MORE erratic the more it was practised.
   it('reports quartiles that do not widen just because more sessions exist', () => {
     const round = { ...SINGLE, arrowsPerEnd: 1, ends: 1 };
     const one = m.endRangeStats([5, 5, 5, 5, 9].map((s, i) =>
@@ -81,8 +71,6 @@ describe('linearFit / trendVerdict', () => {
     assert.equal(m.linearFit([{ x: 0, y: 1 }, { x: 1, y: 2 }]), null);
   });
 
-  // The whole point: a wandering line is not a trend, and the chart used to
-  // leave that judgement to the eye.
   it('calls noise flat and a real climb up', () => {
     const noisy = [8.1, 7.9, 8.2, 7.8, 8.15, 7.85, 8.05].map(avg => ({ avg }));
     assert.equal(m.trendVerdict(noisy).verdict, 'flat');
@@ -124,8 +112,6 @@ describe('consistencyTrend', () => {
     assert.equal(out.rows[0].stddev, 0);
   });
 
-  // Sigma is dragged down by a rising mean whether or not the archer got
-  // steadier — the residual is what's left once that's taken out.
   it('once fitted, an ordinary session sits near zero and a streaky one above it', () => {
     const mixed = (a, b, n) => Array.from({ length: n }, (_, i) => ({ score: i % 2 ? a : b, isX: false, x: null, y: null }));
     const sessions = [
@@ -134,7 +120,6 @@ describe('consistencyTrend', () => {
       entry(SINGLE, mixed(9, 7, 20), { sessionId: 'p3', completedAt: '2026-01-03T10:00:00.000Z' }),
       entry(SINGLE, mixed(9, 7, 20), { sessionId: 'p4', completedAt: '2026-01-04T10:00:00.000Z' }),
       entry(SINGLE, mixed(8, 6, 20), { sessionId: 'p5', completedAt: '2026-01-05T10:00:00.000Z' }),
-      // Same average as p3/p4, but swinging twice as wide.
       entry(SINGLE, mixed(10, 6, 20), { sessionId: 'streaky', completedAt: '2026-01-06T10:00:00.000Z' }),
     ];
     const out = m.consistencyTrend(sessions);
@@ -148,11 +133,6 @@ describe('consistencyTrend', () => {
 });
 
 describe('dispersionTrend — per spot, not pooled', () => {
-  // The regression this exists for: pooling every arrow on a triple face
-  // through one centroid puts the centre between the spots and books the
-  // distance between them as scatter. Three spots, each shot in a tight
-  // knot, each 5cm off in a different direction: pooled that reads as a
-  // wildly dispersed group, per spot it reads as three tight ones.
   const arrows = [
     atSpot(0, 5, 0), atSpot(1, -5, 0), atSpot(2, 0, 5),
     atSpot(0, 5, 0), atSpot(1, -5, 0), atSpot(2, 0, 5),
@@ -182,7 +162,6 @@ describe('dispersionTrend — per spot, not pooled', () => {
 });
 
 describe('expectedScorePerArrow', () => {
-  // On a 40cm face the 10-ring reaches 2cm and the 9-ring 4cm.
   it('a group tight enough to be one hole scores that hole', () => {
     assert.ok(Math.abs(m.expectedScorePerArrow(SINGLE, 0, 0, 0.02, 0.02) - 10) < 0.02);
     assert.ok(Math.abs(m.expectedScorePerArrow(SINGLE, 3, 0, 0.02, 0.02) - 9) < 0.02, '3cm out is the 9 ring');
@@ -202,8 +181,6 @@ describe('expectedScorePerArrow', () => {
   });
 
   it('respects the ring class it is handed', () => {
-    // indoor6C stops scoring below the 6 ring, so the same wild group is
-    // worth strictly less there than on a full face.
     const full = m.expectedScorePerArrow({ ...SINGLE, ringClass: 'full' }, 0, 0, 8, 8);
     const cut = m.expectedScorePerArrow({ ...SINGLE, ringClass: 'indoor6C' }, 0, 0, 8, 8);
     assert.ok(cut < full, 'unprinted rings score zero, so a loose group is punished harder');
@@ -264,15 +241,10 @@ describe('angular dispersion', () => {
     assert.ok(Math.abs(m.angularDispersionMrad({ meanRadiusCm: 7 }, 70) - 1) < 1e-9);
   });
 
-  // The point of the whole metric: the same form at two distances is one
-  // number, even though the centimetres and the scores are incomparable.
   it('scores the same form the same at 18m and at 70m', () => {
     const near = { ...SINGLE, distanceM: 18, faceCm: 40 };
     const far = { ...SINGLE, distanceM: 70, faceCm: 122 };
-    // 1 mrad is 1.8cm at 18m and 7cm at 70m — the same form, four times the
-    // group in centimetres.
     const nearArrows = Array.from({ length: 40 }, (_, i) => at(i % 2 ? 1.8 : -1.8, 0));
-    // 70m/122cm: face radius 61cm.
     const farArrows = Array.from({ length: 40 }, (_, i) => ({
       score: 9, isX: false, x: (i % 2 ? 7 : -7) / 61, y: 0,
     }));
@@ -295,7 +267,6 @@ describe('weeklyVolume / daysSinceLastSession', () => {
   }
 
   it('counts arrows into Monday-based weeks and leaves gaps empty', () => {
-    // 2026-08-17 is a Monday; 2026-08-03 is two Mondays before it.
     const rows = m.weeklyVolume([session('2026-08-17T10:00:00.000Z', 30), session('2026-08-03T10:00:00.000Z', 20)], 4);
     assert.equal(rows.length, 4);
     assert.equal(rows[rows.length - 1].arrows, 30, 'the latest week is the last column');
@@ -440,7 +411,7 @@ describe('volée timestamps', () => {
     const ends = [
       { index: 0, arrows: [arrow], at: '2026-08-17T10:00:00.000Z' },
       { index: 1, arrows: [arrow], at: '2026-08-17T10:01:00.000Z' },
-      { index: 2, arrows: [arrow], at: '2026-08-17T11:30:00.000Z' }, // coffee
+      { index: 2, arrows: [arrow], at: '2026-08-17T11:30:00.000Z' },
       { index: 3, arrows: [arrow], at: '2026-08-17T11:32:00.000Z' },
       { index: 4, arrows: [] },
     ];
@@ -455,8 +426,6 @@ describe('volée timestamps', () => {
 });
 
 describe('paceContrast', () => {
-  // Each session is split at its OWN median pace, so a slow day and a fast
-  // archer are never compared with each other.
   function timedEntry(id, pattern) {
     let t = Date.parse('2026-08-17T10:00:00.000Z');
     const ends = [{ index: 0, arrows: [{ score: 9, isX: false, x: null, y: null }], at: new Date(t).toISOString() }];
@@ -531,8 +500,6 @@ describe('ownMatchRecord', () => {
 });
 
 describe('sessionInsight — rolling baseline', () => {
-  // Comparing today against every session ever shot means comparing an
-  // improving archer against a worse version of themselves forever.
   it('measures against recent form, not against the whole archive', () => {
     const ROUND = { id: 'r', stages: [{ distanceM: 18, faceCm: 40, arrowsPerEnd: 3, ends: 2 }] };
     const built = (id, score, day) => {
@@ -541,7 +508,6 @@ describe('sessionInsight — rolling baseline', () => {
       for (let i = 0; i < 6; i++) s = m.sessionAddArrow(s, { score, isX: false, x: null, y: null });
       return { ...s, completedAt: `2026-01-${String(day).padStart(2, '0')}T10:00:00.000Z` };
     };
-    // A long-ago run of weak sessions, then a settled recent level of 9.
     const ancient = Array.from({ length: 12 }, (_, i) => built(`old${i}`, 5, i + 1));
     const recent = Array.from({ length: 10 }, (_, i) => built(`new${i}`, 9, i + 13));
     const today = built('today', 9, 25);

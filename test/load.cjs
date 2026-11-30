@@ -1,22 +1,9 @@
-// Compiles ArcheryScorecard.jsx (JSX + ESM) to a plain CJS module in memory
-// via esbuild — already a devDependency for the site build, so this adds no
-// new dependency — and requires it, so tests can call its pure logic
-// functions (see the "test-only exports" block at the bottom of the
-// component file) directly, with no browser, bundler config, or Supabase
-// network access needed.
-//
-// A couple of things the component file does at module load time need a
-// minimal shim in plain Node:
-//   - `localStorage`, used by the offline outbox (readPending/writePending)
-//   - `createClient()` from @supabase/supabase-js, which the module calls
-//     at the top level to build its `supabase` client. Real credentials are
-//     fine here — the client is never actually used by anything this test
-//     suite calls, so no network request happens.
 const esbuild = require('esbuild');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const Module = require('module');
+const NOTES = "code-notes/test/load.cjs.md";
 
 function makeLocalStorageShim() {
   const store = new Map();

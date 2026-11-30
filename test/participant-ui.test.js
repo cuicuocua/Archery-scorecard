@@ -1,13 +1,4 @@
-// The participant scoring flow, rendered — the path a competitor uses from
-// their own phone on the public share link, and the one that produced two
-// silent failures in a single day:
-//
-//   * a submit that reported "inviato" after an RPC that never landed, and
-//   * a mismatch re-entry that wiped every set as soon as it was confirmed,
-//     so the archer could never finish the score they were being asked for.
-//
-// Both were invisible to the pure-logic suite. Everything below drives the
-// real components through SharedTournamentScreen with only the network faked.
+const NOTES = "code-notes/test/participant-ui.test.js.md";
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { React, mount, stubRpc, loadScorecardModule } = require('./dom.cjs');
@@ -40,7 +31,6 @@ function playedMatch(t, bScore) {
   return x;
 }
 
-// Opens the share page and identifies as Archer Uno.
 async function openAs(t, routes) {
   const calls = stubRpc({
     get_shared_tournament: [{ data: t, updated_at: UPDATED }],
@@ -57,8 +47,6 @@ async function openAs(t, routes) {
   return { ui, calls };
 }
 
-// Scores one set: Uno 10-10-10, Due 5-5-5, confirm. The active side
-// auto-advances after the third arrow, same as it does for the organizer.
 async function scoreSet(ui) {
   for (let i = 0; i < 3; i++) ui.click('10');
   for (let i = 0; i < 3; i++) ui.click('5');
@@ -70,7 +58,6 @@ describe('participant submit — the RPC failed and nothing reached Postgres', (
   beforeEach(() => { globalThis.localStorage.clear(); });
 
   it('says the send failed instead of reporting it as sent', async () => {
-    // submit_participant_match is unrouted, so it rejects: no signal.
     const { ui } = await openAs(tournament(), {});
     for (let s = 0; s < 3; s++) await scoreSet(ui);
     await ui.settle();
@@ -88,7 +75,6 @@ describe('participant submit — the RPC failed and nothing reached Postgres', (
     await ui.settle();
     assert.ok(ui.has('Invio non riuscito'), 'fixture: the first send must fail');
 
-    // Signal returns.
     stubRpc({
       get_shared_tournament: [{ data: tournament(), updated_at: UPDATED }],
       submit_participant_match: (init) => { bodies.push(String(init && init.body)); return null; },
@@ -110,8 +96,6 @@ describe('participant submit — the RPC failed and nothing reached Postgres', (
 describe('participant submit — the two archers disagreed', () => {
   beforeEach(() => { globalThis.localStorage.clear(); });
 
-  // Reconciliation discards both submissions and leaves a marker; the page
-  // has to explain that rather than show a bare form or claim it was sent.
   function disputed() {
     const t = tournament();
     const out = m.reconcilePendingSubmissions(t, {
@@ -132,9 +116,6 @@ describe('participant submit — the two archers disagreed', () => {
     ui.unmount();
   });
 
-  // The regression: confirming a set calls setLiveMatch, which re-renders
-  // while the banner is still up. That used to throw the set away, so the
-  // match snapped back to "Set 1 di 5" and could never be finished.
   it('keeps each confirmed set while the banner is still showing', async () => {
     const { ui } = await openAs(disputed(), {});
     assert.ok(ui.has('Set 1 di 5'), 'fixture: should start at set 1');
